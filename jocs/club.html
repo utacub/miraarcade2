@@ -3979,6 +3979,82 @@ window.MA2Tut = function (o) {
   };
   return T;
 };
+
+// ============================================================================
+// Finestra d'opcions comuna de Mira Arcade 2 (29-11-2026): tots els jocs hi
+// tenen les opcions comunes en el mateix ordre, amb els mateixos textos i la
+// mateixa mida; cada joc hi posa els seus colors i fonts (a través del seu
+// button() i del seu text) i les seves opcions pròpies, que van al mig.
+// Ordre: fixació · velocitat · suavitzat · cursor · mode de joc · [pròpies del joc]
+//        · música · efectes · obrir tots els nivells · idioma (només fora de la closca)
+// Botó «Fet» a baix a la dreta. Files: de y 100 a 616, alçada segons quantes n'hi ha.
+//
+// MA2Opts.draw({W,H,lang:()=>LNG,emb:EMB,
+//   button:(id,x,y,w,h,label,go,{on,disabled,size})=>…, label:(text,x,y,size,maxW)=>… (alineat a l'esquerra),
+//   value:(text,x,y,size)=>… (centrat), title:(text,x,y)=>…,
+//   get:{dwell,speed,smooth,cursor,timed,mus,sfx,openAll}, set:{…mateixes claus…},   (cursor opcional)
+//   extra:[{label,items:[…],get:()=>i,set:i=>…,disabled:[i…]}|{half:true,…}],
+//   langs:[['ca','Català'],…], setLang:c=>…, done:()=>…, changed:()=>… })
+window.MA2Opts = (function () {
+  const L = {
+    ca: { opts: 'Opcions', dwell: 'Temps de fixació', speed: 'Velocitat', speeds: ['Lenta', 'Normal', 'Ràpida'], smooth: 'Suavitzat de la mirada', smooths: ['Baix', 'Mitjà', 'Alt'], cursor: 'Cursor de la mirada', cursors: ['Ocult', 'Anell', 'Anell gran'], mode: 'Mode de joc', modes: ['Amb temps', 'Sense temps'], mus: 'Volum de la música', sfx: 'Volum dels efectes', openAll: 'Obrir tots els nivells', yesno: ['Sí', 'No'], lang: 'Idioma', done: 'Fet' },
+    es: { opts: 'Opciones', dwell: 'Tiempo de fijación', speed: 'Velocidad', speeds: ['Lenta', 'Normal', 'Rápida'], smooth: 'Suavizado de la mirada', smooths: ['Bajo', 'Medio', 'Alto'], cursor: 'Cursor de la mirada', cursors: ['Oculto', 'Anillo', 'Anillo grande'], mode: 'Modo de juego', modes: ['Con tiempo', 'Sin tiempo'], mus: 'Volumen de la música', sfx: 'Volumen de los efectos', openAll: 'Abrir todos los niveles', yesno: ['Sí', 'No'], lang: 'Idioma', done: 'Hecho' },
+    eu: { opts: 'Aukerak', dwell: 'Finkapen-denbora', speed: 'Abiadura', speeds: ['Motela', 'Normala', 'Azkarra'], smooth: 'Begiradaren leuntzea', smooths: ['Txikia', 'Ertaina', 'Handia'], cursor: 'Begiradaren kurtsorea', cursors: ['Ezkutuan', 'Eraztuna', 'Eraztun handia'], mode: 'Joko modua', modes: ['Denborarekin', 'Denborarik gabe'], mus: 'Musikaren bolumena', sfx: 'Efektuen bolumena', openAll: 'Maila guztiak ireki', yesno: ['Bai', 'Ez'], lang: 'Hizkuntza', done: 'Eginda' },
+    gl: { opts: 'Opcións', dwell: 'Tempo de fixación', speed: 'Velocidade', speeds: ['Lenta', 'Normal', 'Rápida'], smooth: 'Suavizado da mirada', smooths: ['Baixo', 'Medio', 'Alto'], cursor: 'Cursor da mirada', cursors: ['Oculto', 'Anel', 'Anel grande'], mode: 'Modo de xogo', modes: ['Con tempo', 'Sen tempo'], mus: 'Volume da música', sfx: 'Volume dos efectos', openAll: 'Abrir todos os niveis', yesno: ['Si', 'Non'], lang: 'Idioma', done: 'Feito' },
+    en: { opts: 'Options', dwell: 'Dwell time', speed: 'Speed', speeds: ['Slow', 'Normal', 'Fast'], smooth: 'Gaze smoothing', smooths: ['Low', 'Medium', 'High'], cursor: 'Gaze cursor', cursors: ['Hidden', 'Ring', 'Large ring'], mode: 'Game mode', modes: ['Timed', 'Untimed'], mus: 'Music volume', sfx: 'Effects volume', openAll: 'Open all levels', yesno: ['Yes', 'No'], lang: 'Language', done: 'Done' },
+    fr: { opts: 'Options', dwell: 'Temps de fixation', speed: 'Vitesse', speeds: ['Lente', 'Normale', 'Rapide'], smooth: 'Lissage du regard', smooths: ['Faible', 'Moyen', 'Fort'], cursor: 'Curseur du regard', cursors: ['Caché', 'Anneau', 'Grand anneau'], mode: 'Mode de jeu', modes: ['Chronométré', 'Sans chrono'], mus: 'Volume de la musique', sfx: 'Volume des effets', openAll: 'Ouvrir tous les niveaux', yesno: ['Oui', 'Non'], lang: 'Langue', done: 'OK' }
+  };
+  const VOL = [0, 0.25, 0.5, 0.8, 1];
+  const t = o => L[o.lang && L[o.lang()] ? o.lang() : 'ca'];
+  function draw(o) {
+    const T = t(o), W = o.W, H = o.H, g = o.get, s = o.set, ch = () => { if (o.changed) o.changed(); };
+    const rows = [];
+    rows.push({ k: 'dwell', label: T.dwell, dwell: true });
+    rows.push({ k: 'sp', label: T.speed, items: T.speeds, get: g.speed, set: s.speed });
+    rows.push({ k: 'sm', label: T.smooth, items: T.smooths, get: g.smooth, set: s.smooth });
+    if (g.cursor) rows.push({ k: 'cu', label: T.cursor, items: T.cursors, get: g.cursor, set: s.cursor });
+    if (g.timed) rows.push({ k: 'tm', label: T.mode, items: T.modes, get: () => g.timed() ? 0 : 1, set: i => s.timed(i === 0) });
+    (o.extra || []).forEach((e, j) => rows.push(Object.assign({ k: 'x' + j }, e)));
+    rows.push({ k: 'mu', label: T.mus, vol: true, get: g.mus, set: s.mus });
+    rows.push({ k: 'fx', label: T.sfx, vol: true, get: g.sfx, set: s.sfx });
+    if (g.openAll) rows.push({ k: 'oa', label: T.openAll, items: T.yesno, get: () => g.openAll() ? 0 : 1, set: i => s.openAll(i === 0) });
+    if (!o.emb && o.langs && o.setLang) rows.push({ k: 'lg', label: T.lang, lang: true });
+    // les files «half» consecutives comparteixen línia
+    const lines = []; for (const r of rows) { const p = lines[lines.length - 1]; if (r.half && p && p.length === 1 && p[0].half) p.push(r); else lines.push([r]); }
+    const n = lines.length, y0 = n >= 11 ? 92 : 100, y1 = n >= 11 ? 618 : 604, dy = n > 1 ? Math.min(70, (y1 - y0) / (n - 1)) : 0, bh = Math.max(40, Math.min(58, dy - 8));
+    const fs = bh >= 52 ? 22 : 20, X0 = 70, C0 = 520, CW = W - 60 - C0;
+    if (o.title) o.title(T.opts, W / 2, 46);
+    lines.forEach((ln, li) => {
+      const y = y0 + li * dy;
+      ln.forEach((r, hi) => {
+        const half = ln.length > 1 || r.half, HW = 250, lx = half && hi ? C0 + HW + 30 : X0, lw = half && hi ? W - 60 - HW - (C0 + HW + 40) : 430;
+        o.label(r.label, lx, y + 2, 22, lw);
+        const cx0 = half && hi ? W - 60 - HW : C0, cw = half ? HW : CW;
+        if (r.dwell) {
+          const v = g.dwell(), st = x => Math.round(x * 10) / 10;
+          o.button('o_dw-', cx0 + 50, y, 100, bh, '−', () => { s.dwell(Math.max(0.4, st(g.dwell() - 0.1))); ch(); }, { size: 32 });
+          o.value((o.lang() === 'en' ? v.toFixed(1) : v.toFixed(1).replace('.', ',')) + ' s', cx0 + 170, y, 26);
+          o.button('o_dw+', cx0 + 290, y, 100, bh, '+', () => { s.dwell(Math.min(3, st(g.dwell() + 0.1))); ch(); }, { size: 32 });
+          return;
+        }
+        if (r.vol) {
+          const cur = r.get(), bw = Math.min(118, (cw - 4 * 10) / 5);
+          VOL.forEach((v, k) => o.button('o_' + r.k + k, cx0 + bw / 2 + k * (bw + 10), y, bw, bh, Math.round(v * 100) + '%', () => { r.set(v); ch(); }, { on: Math.abs(cur - v) < 0.06 || (k === 0 && cur <= 0.001), size: fs - 1 }));
+          return;
+        }
+        if (r.lang) {
+          const bw = Math.min(104, (cw - 5 * 8) / 6);
+          o.langs.forEach(([c], k) => o.button('o_lg' + c, cx0 + bw / 2 + k * (bw + 8), y, bw, bh, c.toUpperCase(), () => { o.setLang(c); ch(); }, { on: o.lang() === c, size: fs }));
+          return;
+        }
+        const m = r.items.length, gap = 12, bw = Math.min(m <= 2 ? 240 : 200, (cw - (m - 1) * gap) / m), cur = r.get();
+        r.items.forEach((lab, k) => o.button('o_' + r.k + k, cx0 + bw / 2 + k * (bw + gap), y, bw, bh, lab, () => { r.set(k); ch(); }, { on: cur === k, disabled: r.disabled && r.disabled.includes(k), size: m > 3 ? fs - 2 : fs }));
+      });
+    });
+    o.button('o_done', W - 150, H - 42, 240, 64, T.done, () => o.done(), { size: 26 });
+  }
+  return { draw, L, VOL };
+})();
 </script>
 <script>// Club dels mil metres · saltadors 3D en viu.
 // Els nou models amb esquelet es dibuixen a cada fotograma (three.js) en una capa transparent que el joc compon sobre el paisatge pintat.
@@ -4205,7 +4281,7 @@ return{st,init,begin,add,flush,resize,bonePos,names:NAMES,PERS,get canvas(){retu
 </script>
 <script>
 (()=>{
-const VERSION='1.6';
+const VERSION='1.7';
 const W=1280,H=720,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;
@@ -4244,7 +4320,7 @@ document.title=tx('title');
 function totStars(){let t=0;for(let i=0;i<15;i++)t+=PROG.stars[i]||0;return t}
 // protocol de la closca de Mira Arcade 2
 function post(m){if(EMB)try{window.parent.postMessage(Object.assign({ma2:1},m),'*')}catch(e){}}
-function cfgOut(){post({type:'cfgset',cfg:{dwell:S.dwell,speed:S.speed,smooth:S.smooth,timed:S.timed,vol:S.sfx,musv:S.mus}})}
+function cfgOut(){post({type:'cfgset',cfg:{dwell:S.dwell,speed:S.speed,smooth:S.smooth,cursor:S.cursor,timed:S.timed,vol:S.sfx,musv:S.mus}})}
 addEventListener('message',e=>{const d=e.data;if(!d||!d.ma2||d.type!=='cfg')return;const c=d.cfg||{};
  ['dwell','speed','smooth','cursor'].forEach(k=>{if(c[k]!=null)S[k]=c[k]});if(c.timed!=null)S.timed=!!c.timed;
  if(c.vol!=null)S.sfx=c.vol;if(c.musv!=null)S.mus=c.musv;if(c.lang&&TXT[c.lang]){LNG=c.lang;S.lang=c.lang;document.title=tx('title')}saveSet();applyVol();});
@@ -4893,20 +4969,15 @@ function drawPick(){const L=LEVELS[pickIx],f0=L.f[L.f.length-1];mapBg(0.55);
   txt(FIG(m),x,520,32,CREAM,'center','A',360);txt(tx('people',m.n)+' · '+sub,x,560,19,'#ffe0b0','center',null,370);});
  button('back',640,660,260,64,tx('levels'),()=>{screen='map'},{size:22});
  if(AUTO){const b=Q.get('pick')==='0'?'pk0':'pk1';const t=Dw.targets.find(x=>x.id===b);if(t){gz.x=gz.rx=t.x;gz.y=gz.ry=t.y}}}
-function drawOpts(){mapBg(0.82);txt(tx('opts'),W/2,44,36,CREAM,'center','A');
- const R=(y,l)=>txt(l,80,y,22,CREAM,'left',null,420);const BH=EMB?50:48,DY=EMB?62:58;
- const ch=()=>{saveSet();applyVol();cfgOut()};
- let y=EMB?104:98;R(y,tx('dwell'));button('dw-',560,y,90,BH,'−',()=>{S.dwell=Math.max(0.4,Math.round((S.dwell-0.1)*10)/10);ch()},{size:32});txt(S.dwell.toFixed(1).replace('.',LNG==='en'?'.':',')+' s',680,y,26);button('dw+',800,y,90,BH,'+',()=>{S.dwell=Math.min(3,Math.round((S.dwell+0.1)*10)/10);ch()},{size:32});
- y+=DY;R(y,tx('speed'));tx('speeds').forEach((l,k)=>button('sp'+k,560+k*170,y,150,BH,l,()=>{S.speed=k;ch()},{on:S.speed===k,size:21}));
- y+=DY;R(y,tx('smooth'));tx('smooths').forEach((l,k)=>button('sm'+k,560+k*170,y,150,BH,l,()=>{S.smooth=k;ch()},{on:S.smooth===k,size:21}));
- y+=DY;R(y,tx('ctl'));tx('ctls').forEach((l,k)=>button('ct'+k,600+k*250,y,230,BH,l,()=>{S.ctl=k?'fix':'hib';ch()},{on:(S.ctl==='fix')===(k===1),size:20}));
- y+=DY;R(y,tx('mov'));{const no3=J3.st.fail||Q.get('r3d')==='0',cur=no3||autoFlat?-1:S.mov;tx('movs').forEach((l,k)=>{const v=[2,1,0,-1][k];button('mv'+k,548+k*142,y,132,BH,l,()=>{S.mov=v;autoFlat=false;LS.set('slow',0);ch();want3D()},{on:cur===v,disabled:no3&&v>=0,size:20})});}
- y+=DY;R(y,tx('timed'));tx('yesno').forEach((l,k)=>button('tm'+k,560+k*170,y,150,BH,l,()=>{S.timed=k===0;ch()},{on:S.timed===(k===0),size:21}));
- y+=DY;R(y,tx('music'));[0,0.25,0.5,0.8,1].forEach((v,k)=>button('mu'+k,560+k*120,y,104,BH,Math.round(v*100)+'%',()=>{S.mus=v;ch()},{on:Math.abs(S.mus-v)<0.01,size:19}));
- y+=DY;R(y,tx('sfx'));[0,0.25,0.5,0.8,1].forEach((v,k)=>button('fx'+k,560+k*120,y,104,BH,Math.round(v*100)+'%',()=>{S.sfx=v;ch();SND.click()},{on:Math.abs(S.sfx-v)<0.01,size:19}));
- y+=DY;R(y,tx('openAll'));tx('yesno').forEach((l,k)=>button('oa'+k,560+k*170,y,150,BH,l,()=>{S.openAll=k===0;ch()},{on:S.openAll===(k===0),size:21}));
- if(!EMB){y+=DY;R(y,tx('lang'));LANGS.forEach(([c,n],k)=>button('lg'+c,520+k*104,y,96,BH,c.toUpperCase(),()=>{S.lang=c;LNG=c;document.title=tx('title');ch()},{on:LNG===c,size:20}));}
- button('o_b',W-170,H-40,260,60,tx('back'),()=>{screen=optFrom},{size:24});}
+function drawOpts(){mapBg(0.82);
+ const no3=J3.st.fail||Q.get('r3d')==='0',MV=[2,1,0,-1];
+ MA2Opts.draw({W,H,lang:()=>LNG,emb:EMB,button,title:(t,x,y)=>txt(t,x,y,36,CREAM,'center','A'),label:(t,x,y,sz,mw)=>txt(t,x,y,sz,CREAM,'left',null,mw),value:(t,x,y,sz)=>txt(t,x,y,sz),
+  get:{dwell:()=>S.dwell,speed:()=>S.speed,smooth:()=>S.smooth,cursor:()=>S.cursor,timed:()=>S.timed,mus:()=>S.mus,sfx:()=>S.sfx,openAll:()=>S.openAll},
+  set:{dwell:v=>S.dwell=v,speed:v=>S.speed=v,smooth:v=>S.smooth=v,cursor:v=>S.cursor=v,timed:v=>S.timed=v,mus:v=>S.mus=v,sfx:v=>{S.sfx=v;SND.click()},openAll:v=>S.openAll=v},
+  extra:[{label:tx('ctl'),items:tx('ctls'),get:()=>S.ctl==='fix'?1:0,set:k=>S.ctl=k?'fix':'hib'},
+   {label:tx('mov'),items:tx('movs'),disabled:no3?[0,1,2]:null,get:()=>no3||autoFlat?3:MV.indexOf(S.mov),set:k=>{S.mov=MV[k];autoFlat=false;LS.set('slow',0);want3D()}}],
+  langs:LANGS,setLang:c=>{S.lang=c;LNG=c;document.title=tx('title')},
+  changed:()=>{saveSet();applyVol();cfgOut()},done:()=>{screen=optFrom}});}
 function drawPause(){drawPlay();Dw.begin();ctx.fillStyle='rgba(40,22,36,.8)';ctx.fillRect(0,0,W,H);otxt(tx('pause'),640,170,50,CREAM,'A');
  button('res',640,300,360,84,tx('cont'),()=>{screen='play'},{size:28});button('rst',640,410,360,84,tx('restart'),()=>G.endless?startSky():startLevel(G.ix,G.L.pick?G.big:undefined),{size:26});button('map',640,520,360,84,tx('levels'),()=>{musStop();screen='map'},{size:28});}
 // foto amb marc de paper (resultat i àlbum)
@@ -4953,7 +5024,7 @@ function drawAlbum(){mapBg(0.78);otxt(tx('album'),1110,56,32,CREAM,'A',300);txt(
 function drawPhoto(){mapBg(0.86);const s=albKeys().find(a=>a.k===phKey);photoCard(phImg(phKey),560,330,720,s?s.cap:'',0);
  if(s&&s.rare)txt(tx('rareH')[RARE.indexOf(s.k)],560,640,20,'#ffe0b0','center',null,720);
  button('ph_b',1110,650,240,64,tx('back'),()=>{screen='album'},{size:24});}
-function drawCursor(cx=gz.x,cy=gz.y){if(S.cursor===0)return;const r=18;ctx.save();ctx.lineWidth=3;ctx.strokeStyle='rgba(255,246,232,.95)';ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);ctx.stroke();ctx.strokeStyle='rgba(58,29,44,.6)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(cx,cy,r+3,0,TAU);ctx.stroke();ctx.restore();}
+function drawCursor(cx=gz.x,cy=gz.y){if(S.cursor===0)return;const r=S.cursor===2?28:18;ctx.save();ctx.lineWidth=3;ctx.strokeStyle='rgba(255,246,232,.95)';ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);ctx.stroke();ctx.strokeStyle='rgba(58,29,44,.6)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(cx,cy,r+3,0,TAU);ctx.stroke();ctx.restore();}
 
 // ---------- Tutorial (Mira Arcade 2): demo al nivell 1 amb mirada fantasma i veu V4 (closca/tut.js). Es veu sol el primer cop; botó «Tutorial» al mapa
 const TUTX={

@@ -141,10 +141,86 @@ window.MA2Tut = function (o) {
   };
   return T;
 };
+
+// ============================================================================
+// Finestra d'opcions comuna de Mira Arcade 2 (29-11-2026): tots els jocs hi
+// tenen les opcions comunes en el mateix ordre, amb els mateixos textos i la
+// mateixa mida; cada joc hi posa els seus colors i fonts (a través del seu
+// button() i del seu text) i les seves opcions pròpies, que van al mig.
+// Ordre: fixació · velocitat · suavitzat · cursor · mode de joc · [pròpies del joc]
+//        · música · efectes · obrir tots els nivells · idioma (només fora de la closca)
+// Botó «Fet» a baix a la dreta. Files: de y 100 a 616, alçada segons quantes n'hi ha.
+//
+// MA2Opts.draw({W,H,lang:()=>LNG,emb:EMB,
+//   button:(id,x,y,w,h,label,go,{on,disabled,size})=>…, label:(text,x,y,size,maxW)=>… (alineat a l'esquerra),
+//   value:(text,x,y,size)=>… (centrat), title:(text,x,y)=>…,
+//   get:{dwell,speed,smooth,cursor,timed,mus,sfx,openAll}, set:{…mateixes claus…},   (cursor opcional)
+//   extra:[{label,items:[…],get:()=>i,set:i=>…,disabled:[i…]}|{half:true,…}],
+//   langs:[['ca','Català'],…], setLang:c=>…, done:()=>…, changed:()=>… })
+window.MA2Opts = (function () {
+  const L = {
+    ca: { opts: 'Opcions', dwell: 'Temps de fixació', speed: 'Velocitat', speeds: ['Lenta', 'Normal', 'Ràpida'], smooth: 'Suavitzat de la mirada', smooths: ['Baix', 'Mitjà', 'Alt'], cursor: 'Cursor de la mirada', cursors: ['Ocult', 'Anell', 'Anell gran'], mode: 'Mode de joc', modes: ['Amb temps', 'Sense temps'], mus: 'Volum de la música', sfx: 'Volum dels efectes', openAll: 'Obrir tots els nivells', yesno: ['Sí', 'No'], lang: 'Idioma', done: 'Fet' },
+    es: { opts: 'Opciones', dwell: 'Tiempo de fijación', speed: 'Velocidad', speeds: ['Lenta', 'Normal', 'Rápida'], smooth: 'Suavizado de la mirada', smooths: ['Bajo', 'Medio', 'Alto'], cursor: 'Cursor de la mirada', cursors: ['Oculto', 'Anillo', 'Anillo grande'], mode: 'Modo de juego', modes: ['Con tiempo', 'Sin tiempo'], mus: 'Volumen de la música', sfx: 'Volumen de los efectos', openAll: 'Abrir todos los niveles', yesno: ['Sí', 'No'], lang: 'Idioma', done: 'Hecho' },
+    eu: { opts: 'Aukerak', dwell: 'Finkapen-denbora', speed: 'Abiadura', speeds: ['Motela', 'Normala', 'Azkarra'], smooth: 'Begiradaren leuntzea', smooths: ['Txikia', 'Ertaina', 'Handia'], cursor: 'Begiradaren kurtsorea', cursors: ['Ezkutuan', 'Eraztuna', 'Eraztun handia'], mode: 'Joko modua', modes: ['Denborarekin', 'Denborarik gabe'], mus: 'Musikaren bolumena', sfx: 'Efektuen bolumena', openAll: 'Maila guztiak ireki', yesno: ['Bai', 'Ez'], lang: 'Hizkuntza', done: 'Eginda' },
+    gl: { opts: 'Opcións', dwell: 'Tempo de fixación', speed: 'Velocidade', speeds: ['Lenta', 'Normal', 'Rápida'], smooth: 'Suavizado da mirada', smooths: ['Baixo', 'Medio', 'Alto'], cursor: 'Cursor da mirada', cursors: ['Oculto', 'Anel', 'Anel grande'], mode: 'Modo de xogo', modes: ['Con tempo', 'Sen tempo'], mus: 'Volume da música', sfx: 'Volume dos efectos', openAll: 'Abrir todos os niveis', yesno: ['Si', 'Non'], lang: 'Idioma', done: 'Feito' },
+    en: { opts: 'Options', dwell: 'Dwell time', speed: 'Speed', speeds: ['Slow', 'Normal', 'Fast'], smooth: 'Gaze smoothing', smooths: ['Low', 'Medium', 'High'], cursor: 'Gaze cursor', cursors: ['Hidden', 'Ring', 'Large ring'], mode: 'Game mode', modes: ['Timed', 'Untimed'], mus: 'Music volume', sfx: 'Effects volume', openAll: 'Open all levels', yesno: ['Yes', 'No'], lang: 'Language', done: 'Done' },
+    fr: { opts: 'Options', dwell: 'Temps de fixation', speed: 'Vitesse', speeds: ['Lente', 'Normale', 'Rapide'], smooth: 'Lissage du regard', smooths: ['Faible', 'Moyen', 'Fort'], cursor: 'Curseur du regard', cursors: ['Caché', 'Anneau', 'Grand anneau'], mode: 'Mode de jeu', modes: ['Chronométré', 'Sans chrono'], mus: 'Volume de la musique', sfx: 'Volume des effets', openAll: 'Ouvrir tous les niveaux', yesno: ['Oui', 'Non'], lang: 'Langue', done: 'OK' }
+  };
+  const VOL = [0, 0.25, 0.5, 0.8, 1];
+  const t = o => L[o.lang && L[o.lang()] ? o.lang() : 'ca'];
+  function draw(o) {
+    const T = t(o), W = o.W, H = o.H, g = o.get, s = o.set, ch = () => { if (o.changed) o.changed(); };
+    const rows = [];
+    rows.push({ k: 'dwell', label: T.dwell, dwell: true });
+    rows.push({ k: 'sp', label: T.speed, items: T.speeds, get: g.speed, set: s.speed });
+    rows.push({ k: 'sm', label: T.smooth, items: T.smooths, get: g.smooth, set: s.smooth });
+    if (g.cursor) rows.push({ k: 'cu', label: T.cursor, items: T.cursors, get: g.cursor, set: s.cursor });
+    if (g.timed) rows.push({ k: 'tm', label: T.mode, items: T.modes, get: () => g.timed() ? 0 : 1, set: i => s.timed(i === 0) });
+    (o.extra || []).forEach((e, j) => rows.push(Object.assign({ k: 'x' + j }, e)));
+    rows.push({ k: 'mu', label: T.mus, vol: true, get: g.mus, set: s.mus });
+    rows.push({ k: 'fx', label: T.sfx, vol: true, get: g.sfx, set: s.sfx });
+    if (g.openAll) rows.push({ k: 'oa', label: T.openAll, items: T.yesno, get: () => g.openAll() ? 0 : 1, set: i => s.openAll(i === 0) });
+    if (!o.emb && o.langs && o.setLang) rows.push({ k: 'lg', label: T.lang, lang: true });
+    // les files «half» consecutives comparteixen línia
+    const lines = []; for (const r of rows) { const p = lines[lines.length - 1]; if (r.half && p && p.length === 1 && p[0].half) p.push(r); else lines.push([r]); }
+    const n = lines.length, y0 = n >= 11 ? 92 : 100, y1 = n >= 11 ? 618 : 604, dy = n > 1 ? Math.min(70, (y1 - y0) / (n - 1)) : 0, bh = Math.max(40, Math.min(58, dy - 8));
+    const fs = bh >= 52 ? 22 : 20, X0 = 70, C0 = 520, CW = W - 60 - C0;
+    if (o.title) o.title(T.opts, W / 2, 46);
+    lines.forEach((ln, li) => {
+      const y = y0 + li * dy;
+      ln.forEach((r, hi) => {
+        const half = ln.length > 1 || r.half, HW = 250, lx = half && hi ? C0 + HW + 30 : X0, lw = half && hi ? W - 60 - HW - (C0 + HW + 40) : 430;
+        o.label(r.label, lx, y + 2, 22, lw);
+        const cx0 = half && hi ? W - 60 - HW : C0, cw = half ? HW : CW;
+        if (r.dwell) {
+          const v = g.dwell(), st = x => Math.round(x * 10) / 10;
+          o.button('o_dw-', cx0 + 50, y, 100, bh, '−', () => { s.dwell(Math.max(0.4, st(g.dwell() - 0.1))); ch(); }, { size: 32 });
+          o.value((o.lang() === 'en' ? v.toFixed(1) : v.toFixed(1).replace('.', ',')) + ' s', cx0 + 170, y, 26);
+          o.button('o_dw+', cx0 + 290, y, 100, bh, '+', () => { s.dwell(Math.min(3, st(g.dwell() + 0.1))); ch(); }, { size: 32 });
+          return;
+        }
+        if (r.vol) {
+          const cur = r.get(), bw = Math.min(118, (cw - 4 * 10) / 5);
+          VOL.forEach((v, k) => o.button('o_' + r.k + k, cx0 + bw / 2 + k * (bw + 10), y, bw, bh, Math.round(v * 100) + '%', () => { r.set(v); ch(); }, { on: Math.abs(cur - v) < 0.06 || (k === 0 && cur <= 0.001), size: fs - 1 }));
+          return;
+        }
+        if (r.lang) {
+          const bw = Math.min(104, (cw - 5 * 8) / 6);
+          o.langs.forEach(([c], k) => o.button('o_lg' + c, cx0 + bw / 2 + k * (bw + 8), y, bw, bh, c.toUpperCase(), () => { o.setLang(c); ch(); }, { on: o.lang() === c, size: fs }));
+          return;
+        }
+        const m = r.items.length, gap = 12, bw = Math.min(m <= 2 ? 240 : 200, (cw - (m - 1) * gap) / m), cur = r.get();
+        r.items.forEach((lab, k) => o.button('o_' + r.k + k, cx0 + bw / 2 + k * (bw + gap), y, bw, bh, lab, () => { r.set(k); ch(); }, { on: cur === k, disabled: r.disabled && r.disabled.includes(k), size: m > 3 ? fs - 2 : fs }));
+      });
+    });
+    o.button('o_done', W - 150, H - 42, 240, 64, T.done, () => o.done(), { size: 26 });
+  }
+  return { draw, L, VOL };
+})();
 </script>
 <script>
 (()=>{
-const VERSION='1.1.1';
+const VERSION='1.1.2';
 const W=1280,H=720,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -156,7 +232,7 @@ function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor
 
 // ---------- Emmagatzematge
 const LS={get(k,d){try{const v=localStorage.getItem('rmp_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('rmp_'+k,JSON.stringify(v))}catch(e){}}};
-const DEF={dwell:1.0,speed:1,timed:true,sfx:0.8,mus:0.5,openAll:false};
+const DEF={dwell:1.0,speed:1,smooth:1,cursor:1,timed:true,sfx:0.8,mus:0.5,openAll:false};
 const S=Object.assign({},DEF,LS.get('set',{}));
 if(Q.get('open')==='1')S.openAll=true;
 if(Q.get('timed')==='0')S.timed=false;if(Q.get('timed')==='1')S.timed=true;
@@ -172,9 +248,9 @@ const saveSet=()=>{LS.set('set',S);cfgOut()},saveProg=()=>{LS.set('prog',PROG);p
 const EMB=window.parent!==window;let readySent=false;
 function post(m){if(EMB)try{window.parent.postMessage(Object.assign({ma2:1},m),'*')}catch(e){}}
 function totStars(){let t=0;for(let i=0;i<15;i++)t+=PROG.stars[i]||0;return t}
-function cfgOut(){post({type:'cfgset',cfg:{dwell:S.dwell,speed:S.speed,timed:S.timed,vol:S.sfx,musv:S.mus}})}
+function cfgOut(){post({type:'cfgset',cfg:{dwell:S.dwell,speed:S.speed,smooth:S.smooth,cursor:S.cursor,timed:S.timed,vol:S.sfx,musv:S.mus}})}
 addEventListener('message',e=>{const d=e.data;if(!d||!d.ma2||d.type!=='cfg')return;const c=d.cfg||{};
- if(c.dwell!=null)S.dwell=c.dwell;if(c.speed!=null)S.speed=c.speed;if(c.timed!=null)S.timed=!!c.timed;if(c.vol!=null)S.sfx=c.vol;if(c.musv!=null)S.mus=c.musv;if(c.lang&&c.lang!==LNG){LNG=c.lang;LS.set('lang',LNG);if(TUT)TUT.load();}
+ if(c.dwell!=null)S.dwell=c.dwell;if(c.speed!=null)S.speed=c.speed;if(c.smooth!=null)S.smooth=c.smooth;if(c.cursor!=null)S.cursor=c.cursor;if(c.timed!=null)S.timed=!!c.timed;if(c.vol!=null)S.sfx=c.vol;if(c.musv!=null)S.mus=c.musv;if(c.lang&&c.lang!==LNG){LNG=c.lang;LS.set('lang',LNG);if(TUT)TUT.load();}
  LS.set('set',S);if(typeof applyVol==='function')applyVol();});
 function pMA2(){try{return(parent!==window&&parent.MA2)||null}catch(e){return null}}
 window.MA2STOP=()=>{try{musPlay(null)}catch(e){}if(AC&&!pMA2())try{AC.suspend()}catch(e){}};
@@ -803,12 +879,13 @@ function drawMap(){if(!cover('mapa',0,0,W,H)){backdrop(0,now);counterAndFloor();
  button('opt',1170,400,170,80,'Opcions',()=>{optFrom='map';screen='opt'},{size:24});
  if(EMB)button('arc',1170,530,170,80,'← Arcade',()=>{post({type:'exit'})},{size:22});
  if(!readySent&&IOK('mapa')){readySent=true;post({type:'ready',stars:totStars(),max:45});if(EMB)audio();}}
-function drawOpt(){backdrop(1,0);ctx.fillStyle='rgba(58,24,44,.6)';ctx.fillRect(0,0,W,H);txt('Opcions',640,60,44,'#fff6e8',undefined,'A');
- txt(F('Temps de fixació: {n} s',{n:S.dwell.toFixed(1)}),640,150,26,'#fff6e8');button('d-',400,150,90,64,'−',()=>{S.dwell=Math.max(0.4,+(S.dwell-0.1).toFixed(1));saveSet()});button('d+',880,150,90,64,'+',()=>{S.dwell=Math.min(3,+(S.dwell+0.1).toFixed(1));saveSet()});
- txt('Velocitat',640,240,24,'#fff6e8');['Lenta','Normal','Ràpida'].forEach((n,i)=>button('sp'+i,440+i*200,296,180,60,n,()=>{S.speed=i;saveSet()},{on:S.speed===i,size:24}));
- txt('Mode',640,380,24,'#fff6e8');button('tm1',490,436,260,60,'Amb temps',()=>{S.timed=true;saveSet()},{on:S.timed,size:24});button('tm0',790,436,260,60,'Sense temps',()=>{S.timed=false;saveSet()},{on:!S.timed,size:24});
- button('oa',640,540,420,60,S.openAll?'Tots els nivells oberts':'Obrir tots els nivells',()=>{S.openAll=!S.openAll;saveSet()},{on:S.openAll,size:22});
- button('back',640,640,260,62,'Tornar',()=>{screen=optFrom});}
+function drawOpt(){backdrop(1,0);ctx.fillStyle='rgba(58,24,44,.72)';ctx.fillRect(0,0,W,H);
+ const fitL=(t,x,y,sz,mw)=>{let z=sz;ctx.font=`800 ${z}px Nunito, system-ui, sans-serif`;while(z>14&&ctx.measureText(t).width>mw){z--;ctx.font=`800 ${z}px Nunito, system-ui, sans-serif`}txt(t,x,y,z,'#ffd9a6','left')};
+ MA2Opts.draw({W,H,lang:()=>LNG,emb:EMB,button,title:(t,x,y)=>txt(t,x,y,44,'#fff6e8',undefined,'A'),label:fitL,value:(t,x,y,sz)=>txt(t,x,y,sz),
+  get:{dwell:()=>S.dwell,speed:()=>S.speed,smooth:()=>S.smooth,cursor:()=>S.cursor,timed:()=>S.timed,mus:()=>S.mus,sfx:()=>S.sfx,openAll:()=>S.openAll},
+  set:{dwell:v=>S.dwell=v,speed:v=>S.speed=v,smooth:v=>S.smooth=v,cursor:v=>S.cursor=v,timed:v=>S.timed=v,mus:v=>S.mus=v,sfx:v=>S.sfx=v,openAll:v=>S.openAll=v},
+  langs:[['ca'],['es'],['eu'],['gl'],['en'],['fr']],setLang:c=>{LNG=c;LS.set('lang',c);if(TUT)TUT.load()},
+  changed:()=>{saveSet();applyVol()},done:()=>{screen=optFrom}});}
 function drawPause(){drawPlay();Dw.begin();ctx.fillStyle='rgba(40,18,32,.84)';ctx.fillRect(0,0,W,H);txt('Pausa',640,170,54,'#fff6e8',undefined,'A');
  button('res',640,300,340,84,'Continuar',()=>{screen='play'});button('rst',640,410,340,84,'Tornar a començar',()=>G.infinite?startInf():startLevel(G.ix));button('map',640,520,340,84,'Nivells',()=>{musStop();screen='map'});}
 function drawRes(){backdrop(G.z,G.t);counterAndFloor();ctx.fillStyle='rgba(58,24,44,.6)';ctx.fillRect(0,0,W,H);
@@ -839,7 +916,7 @@ function tutStart(){if(!TUT)return;audio();TUTM=true;rp.seen=false;startLevel(0)
 // ---------- Bucle
 let last=performance.now();
 function frame(t){let dt=Math.min(window.__DT||0.05,(t-last)/1000)*FAST;last=t;now+=dt;
- if(!AUTO){const k=1-Math.exp(-dt*10);gz.x+=(gz.rx-gz.x)*k;gz.y+=(gz.ry-gz.y)*k;}
+ if(!AUTO){const k=1-Math.exp(-dt*(TUTM?9:[22,10,4.5][S.smooth]||10));gz.x+=(gz.rx-gz.x)*k;gz.y+=(gz.ry-gz.y)*k;}
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#3a2232';ctx.fillRect(0,0,cv.width,cv.height);ctx.translate(offX,offY);ctx.scale(scale,scale);ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
  Dw.begin();
  if(screen==='play'){const steps=Math.max(1,Math.ceil(dt/0.05));for(let i=0;i<steps&&screen==='play';i++)update(dt/steps);if(screen==='play')drawPlay();else Dw.begin();}
@@ -847,7 +924,7 @@ function frame(t){let dt=Math.min(window.__DT||0.05,(t-last)/1000)*FAST;last=t;n
  Dw.update(dt,now);musTick();
  if(G&&screen==='play'&&AU()&&Dw.lock>0)G.autoWrong=null;
  if(TUTM&&TUT&&screen==='play'){const f=Dw.focus,p=f?Math.min(1,Dw.prog[f]||0):0;TUT.drawGhost(ctx,gz.x,gz.y,p,now);TUT.draw(ctx,rp);if(rp.seen){ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(rp.x,rp.y,10,0,TAU);ctx.stroke();}}
- else if(gz.seen||AUTO){ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(gz.x,gz.y,14,0,TAU);ctx.stroke();ctx.strokeStyle='rgba(58,24,44,.6)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(gz.x,gz.y,17,0,TAU);ctx.stroke();}
+ else if((gz.seen||AUTO)&&S.cursor!==0){const cr=S.cursor===2?24:14;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=S.cursor===2?4:3;ctx.beginPath();ctx.arc(gz.x,gz.y,cr,0,TAU);ctx.stroke();ctx.strokeStyle='rgba(58,24,44,.6)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(gz.x,gz.y,cr+3,0,TAU);ctx.stroke();}
  ctx.restore();requestAnimationFrame(frame);}
 window.__R={get TUT(){return TUT},get TUTM(){return TUTM},get LNG(){return LNG},get MCUR(){return MCUR&&MCUR.k},get G(){return G},get screen(){return screen},S,PROG,LEVELS,startLevel,startInf};
 if(Q.get('lv')){const i=Math.max(0,Math.min(14,+Q.get('lv')-1));startLevel(i);}
