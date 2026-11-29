@@ -3720,7 +3720,7 @@ three/build/three.module.js:
 <canvas id="c" aria-label="Hivernacle elèctric"></canvas>
 <script>
 (()=>{
-const VERSION='0.6';
+const VERSION='0.7';
 const W=1280,H=720,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d'),gl=document.getElementById('g');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const NOR=Q.get('nor')==='1';
@@ -3914,7 +3914,7 @@ let P=(x,y,h)=>[x,y];   // taula → pantalla lògica (es redefineix quan hi ha 
  const ballGeo=new THREE.SphereGeometry(0.028,32,20),ballMat=new THREE.MeshStandardMaterial({color:0xffffff,metalness:0.95,roughness:0.16,envMapIntensity:2.2});
  function shadow(r){const m=new THREE.Mesh(new THREE.PlaneGeometry(r,r),new THREE.MeshBasicMaterial({map:shT,transparent:true,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.y=0.002;return m}
  function build(){
-  TAB=inst('taula');sc.add(TAB.root);
+  TAB=inst('taula');sc.add(TAB.root);TAB.root.traverse(o=>{if(/^rail_/.test(o.name))o.visible=false});
   // pales: el model avança cap a +X des del pivot; s'orienta cap a la punta
   for(const s of[0,1]){const p=inst('pala');const ang=Math.atan2(-0.24,0.87);p.root.position.set(s?1.0:-1.0,0,0.27);p.root.rotation.y=s?Math.PI-ang:ang;if(s)p.root.scale.z=-1;sc.add(p.root);if(p.A.flip){p.A.flip.setLoop(THREE.LoopOnce,1);p.A.flip.clampWhenFinished=false}PALES.push(p)}
   HEURA=inst('heura');HEURA.root.position.set(0,0,0.57);sc.add(HEURA.root);
@@ -3942,7 +3942,7 @@ let P=(x,y,h)=>[x,y];   // taula → pantalla lògica (es redefineix quan hi ha 
   for(const p of PLANTS){sc.remove(p.root)}PLANTS=[];
   for(const pl of G.plants){pl.m=makePlant(SALES[G.L.s].sp,VAR[pl.i%4],pl.sock)}
   RUSC.root.visible=!!G.ruscPos;if(G.ruscPos)RUSC.root.position.set(TX(G.ruscPos.x),0,-0.5);
-  {const free={beina_m:[0,1,2],beina_s:[3,4,5],clau:[6,7,8,9]};for(const b of BUMPS)b.root.visible=false;for(const m of G.bumps){if(m.big)continue;const pi=free[m.peg||m.t==='c'?'clau':m.t==='m'?'beina_m':'beina_s'].shift();if(pi==null)continue;m.pi=pi;const b=BUMPS[pi];b.root.visible=true;b.root.position.set(TX(m.x),0,TZ(m.y));}}
+  {const free={beina_m:[0,1,2],beina_s:[3,4,5],clau:[6,7,8,9]};for(const b of BUMPS){b.root.visible=false;b.on=false;b.m=null}for(const m of G.bumps){if(m.big)continue;const pi=free[m.peg||m.t==='c'?'clau':m.t==='m'?'beina_m':'beina_s'].shift();if(pi==null)continue;m.pi=pi;const b=BUMPS[pi];b.on=true;b.root.position.set(TX(m.x),0,TZ(m.y));b.m=m;}}
   GRAN.root.visible=!!G.L.gran;for(const k of['open_1','open_2','open_3'])if(GRAN.A[k])GRAN.A[k].stop();if(GRAN.A.glow)GRAN.A.glow.stop();
   G.granShown=0;G.heuraOpen=null;};
  T3.anim=(name,k)=>{const o=name==='pop'?POPS[k]:name==='bump'?(k<0?GRAN:BUMPS[k]):name==='pala'?PALES[k]:name==='rusc'?RUSC:name==='heura'?HEURA:null;const a=o&&o.A[name==='bump'||name==='pop'?'hit':name==='pala'?'flip':k];if(a){a.reset();a.play()}};
@@ -3967,6 +3967,9 @@ let P=(x,y,h)=>[x,y];   // taula → pantalla lògica (es redefineix quan hi ha 
   HEURA.mx.update(dt);RUSC.mx.update(dt);
   // llavor daurada damunt la planta triada
   const sp=G.seedOn!=null&&G.plants[G.seedOn];SEED.root.visible=!!sp;if(sp){SEED.root.position.set(TX(sp.x)+0.1,0.42+Math.sin(G.t*3)*0.02,-0.5);}SEED.mx.update(dt);
+  // obstacles que surten i s'amaguen
+  for(const b of BUMPS){const m=b.m;if(!m||!b.on)continue;const u=m.up||0,k=u*u*(3-2*u);b.root.visible=k>0.01;b.root.scale.setScalar(Math.max(0.001,k));b.root.position.y=-0.02*(1-k)}
+  {const gm=G.bumps.find(m=>m.big);if(gm&&G.L.gran){const u=gm.up||0,k=u*u*(3-2*u);GRAN.root.visible=k>0.01;GRAN.root.scale.setScalar(Math.max(0.001,k))}}
   // flors emergents
   for(const f of POPS)f.root.visible=false;
   for(const r of G.pops)for(const e of r.els){const f=POPS[e.pi];if(!f)continue;f.root.visible=true;const u=e.up,k=u*u*(3-2*u);f.root.position.set(TX(e.x),-0.03*(1-k),TZ(e.y));f.root.scale.setScalar(0.5*k*(1+e.hit*0.12)+0.001);
@@ -4015,7 +4018,7 @@ function flyStep(g,ds,force){g.x+=g.dx*ds;g.y+=g.dy*ds;
  if(g.x<TX0+BR){g.x=TX0+BR;g.dx=Math.abs(g.dx);return{w:1}}if(g.x>TX1-BR){g.x=TX1-BR;g.dx=-Math.abs(g.dx);return{w:1}}if(g.y<TOPW+BR){g.y=TOPW+BR;g.dy=Math.abs(g.dy);return{w:1}}
  for(const p of G.plants){if(Math.hypot(g.x-p.x,g.y-p.y)<PR+BR){if(hittable(p,force))return{tg:'p'+p.i,kind:'plant',ref:p.i};bounceC(g,p.x,p.y,PR+BR);return{w:1}}}
  if(G.ruscPos&&Math.hypot(g.x-G.ruscPos.x,g.y-G.ruscPos.y)<HR+BR)return{tg:'r',kind:'rusc'};
- for(const m of G.bumps){if(Math.hypot(g.x-m.x,g.y-m.y)<m.r+BR){if(m.big&&G.phase==='gran')return{tg:'g',kind:'gran'};bounceC(g,m.x,m.y,m.r+BR);return{m}}}
+ for(const m of G.bumps){if(!(m.up>0.5))continue;if(Math.hypot(g.x-m.x,g.y-m.y)<m.r+BR){if(m.big&&G.phase==='gran')return{tg:'g',kind:'gran'};bounceC(g,m.x,m.y,m.r+BR);return{m}}}
  if(g.dy>0&&((g.x<GAP0||g.x>GAP1)?g.y+BR>=flY(g.x):g.y>DRAINY))return{end:1};return null}
 // Traça del tret des de la bola cap a un punt: vèrtexs de la línia fins al segon xoc
 function trace(x0,y0,ax,ay,force){const d=Math.hypot(ax-x0,ay-y0),g={x:x0,y:y0,dx:(ax-x0)/d,dy:(ay-y0)/d};const pts=[[x0,y0]];let nb=0,tg=null;
@@ -4031,9 +4034,9 @@ function popRise(r){r.els=r.els.filter(e=>e.up>0);for(const e of r.els)e.dead=tr
   const pi=G.popFree.shift();if(pi==null)break;const e={x,y,up:0,hit:0,bud:Math.random()<0.45,open:false,gold:false,used:false,pi,ov:0};made.push(e);r.els.push(e)}
  if(made.length&&G.phase==='plants'&&Math.random()<(Q.get('gold')==='1'?1:0.22)){const e=made[Math.floor(Math.random()*made.length)];e.gold=true;e.bud=false}
  if(made.length)sfx('heura',1.5+r.ri*0.2,0.35);}
-function popStep(dt){for(const r of G.pops){const want=!G.done&&G.balls.some(b=>b.st==='free'&&b.y<r.y-POPR);
+function popStep(dt){for(const r of G.pops){const want=!G.done&&G.balls.some(b=>(b.st==='free'||b.st==='shot')&&b.y<r.y-POPR);
   if(want&&!r.on){r.on=true;popRise(r)}else if(!want&&r.on){r.on=false;for(const e of r.els)e.dead=true}
-  for(const e of r.els){e.up=Math.max(0,Math.min(1,e.up+(e.dead?-5:5)*dt));e.hit=Math.max(0,e.hit-dt*4);const o=e.bud&&!e.open?0:1;e.ov+=(o-e.ov)*Math.min(1,dt*8);if(e.dead&&e.up<=0)G.popFree.push(e.pi)}
+  for(const e of r.els){e.up=Math.max(0,Math.min(1,e.up+(e.dead?-8:14)*dt));e.hit=Math.max(0,e.hit-dt*4);const o=e.bud&&!e.open?0:1;e.ov+=(o-e.ov)*Math.min(1,dt*8);if(e.dead&&e.up<=0)G.popFree.push(e.pi)}
   r.els=r.els.filter(e=>!(e.dead&&e.up<=0));}}
 function popHit(e,r,b){e.hit=1;const[sx,sy]=P(e.x,e.y,0.05);T3.anim&&T3.anim('pop',e.pi);
  if(e.gold&&!e.used){e.used=true;e.gold=false;SND.prize();G.react=1.6;G.mood='alegria';burst(e.x,e.y,'#ffd43b',24,0.06);
@@ -4100,7 +4103,7 @@ function stepBall(b,dt){const g=310;b.vy+=g*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.life+
  if(b.immT<=0){for(const p of G.plants){const dx=b.x-p.x,dy=b.y-p.y,d=Math.hypot(dx,dy),R=PR+BR;if(d<R&&d>0){if(hittable(p)&&!(p.cd>0)){hitPlant(p);if(G.done)return;kickFrom(b,p.x,p.y,R,Math.max(Math.hypot(b.vx,b.vy),480));continue}const nx=dx/d,ny=dy/d;b.x=p.x+nx*R;b.y=p.y+ny*R;const vn=b.vx*nx+b.vy*ny;if(vn<0){b.vx-=1.7*vn*nx;b.vy-=1.7*vn*ny}}}
   if(G.ruscPos&&Math.hypot(b.x-G.ruscPos.x,b.y-G.ruscPos.y)<HR+BR){b.kind='rusc';arrive(b);return}
   if(G.phase==='gran'&&!G.done&&!(G.granCd>0)&&Math.hypot(b.x-640,b.y-350)<46+BR){hitGran();if(G.done)return;kickFrom(b,640,350,46+BR,Math.max(Math.hypot(b.vx,b.vy),480))}}
- for(const m of G.bumps){const dx=b.x-m.x,dy=b.y-m.y,d=Math.hypot(dx,dy),R=m.r+BR;if(d<R&&d>0){const nx=dx/d,ny=dy/d;b.x=m.x+nx*R;b.y=m.y+ny*R;const vn=b.vx*nx+b.vy*ny;if(vn<0){b.vx-=2*vn*nx;b.vy-=2*vn*ny;
+ for(const m of G.bumps){if(!(m.up>0.5))continue;const dx=b.x-m.x,dy=b.y-m.y,d=Math.hypot(dx,dy),R=m.r+BR;if(d<R&&d>0){const nx=dx/d,ny=dy/d;b.x=m.x+nx*R;b.y=m.y+ny*R;const vn=b.vx*nx+b.vy*ny;if(vn<0){b.vx-=2*vn*nx;b.vy-=2*vn*ny;
     const live=b.life<7&&!m.peg;const sp=Math.hypot(b.vx,b.vy),want=live?Math.max(sp,470):sp*0.6;b.vx*=want/sp;b.vy*=want/sp;if(m.peg)b.vx+=(nx>=0?1:-1)*rnd(60,140);
     if(live){bumpFx(m,b)}}}}
  for(const r of G.pops)for(const e of r.els){if(e.up<0.6)continue;const dx=b.x-e.x,dy=b.y-e.y,d=Math.hypot(dx,dy),R=POPR+BR;if(d<R&&d>0){const nx=dx/d,ny=dy/d;b.x=e.x+nx*R;b.y=e.y+ny*R;const vn=b.vx*nx+b.vy*ny;if(vn<0){b.vx-=2*vn*nx;b.vy-=2*vn*ny;
@@ -4113,7 +4116,10 @@ function update(dt){if(G.done){G.endT+=dt;}
  G.pollen=Math.max(0,G.pollen-dt);G.safe=Math.max(0,G.safe-(G.balls.some(b=>b.st==='free')?dt:0));
  G.react=Math.max(0,G.react-dt);if(G.react<=0&&!G.done)G.mood=G.balls.some(b=>b.st==='free'&&b.y>470)?'alerta':'espera';
  G.ivyHit=Math.max(0,(G.ivyHit||0)-dt);
- for(const m of G.bumps)m.hit=Math.max(0,m.hit-dt*4);for(const p of G.plants){p.shake=Math.max(0,p.shake-dt);p.cd=Math.max(0,(p.cd||0)-dt)}G.granCd=Math.max(0,G.granCd-dt);popStep(sdt);
+ {let pop=false;const act=G.balls.filter(b=>b.st==='free'||b.st==='shot');
+  // obstacles amagats: surten quan una bola en joc ha passat per sobre seu i s'amaguen quan totes tornen a ser a sota (la flor gran, sempre a la Gran Floració)
+  for(const m of G.bumps){m.hit=Math.max(0,m.hit-dt*4);const on=!G.done&&((m.big&&G.phase==='gran')||act.some(b=>b.y<m.y-m.r-BR-4));if(on&&!m.on)pop=true;m.on=on;m.up=Math.max(0,Math.min(1,(m.up||0)+(on?14:-8)*dt));}
+  if(pop)sfx('heura',1.8,0.25);}for(const p of G.plants){p.shake=Math.max(0,p.shake-dt);p.cd=Math.max(0,(p.cd||0)-dt)}G.granCd=Math.max(0,G.granCd-dt);popStep(sdt);
  if(G.banner){G.banner.t+=dt;if(G.banner.t>2.6)G.banner=null;}
  if(G.roulette){const r=G.roulette,o=Math.floor(r.t*9);r.t+=dt;if(Math.floor(r.t*9)!==o&&r.t<1.5)SND.tick();if(r.t>=1.5&&r.pick==null){const opts=S.timed?[0,1,2]:[0,1];r.pick=Q.get('prize')!=null?+Q.get('prize'):opts[Math.floor(Math.random()*opts.length)];prize(r.pick);}if(r.t>2.3)G.roulette=null;}
  for(const b of G.balls){
