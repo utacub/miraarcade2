@@ -220,7 +220,7 @@ window.MA2Opts = (function () {
 </script>
 <script>
 (()=>{
-const VERSION='1.1.3';
+const VERSION='1.2.0';
 const W=1280,H=720,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -451,7 +451,7 @@ function loseClient(c){c.st='angry';rafaDo('sad',1.6);c.t=0;G.lost++;SND.lost();
  G.lanterns.push({lit:false});
  if(S.timed&&G.lost>=3){finish(false);return}
  chooseAct();}
-function finish(ok){if(G.done||TUTM)return;G.done=true;G.ok=ok;G.endT=0;
+function finish(ok){if(G.done||TUTM)return;G.done=true;G.ok=ok;G.endT=0;rafaDo(ok?'win':'lose');
  if(ok)SND.win();else SND.short();
  if(G.infinite){G.stars=0;G.rec=G.served>(PROG.inf||0);if(G.rec)PROG.inf=G.served;saveProg();return}
  const B=G.bowlsTot;G.need2=Math.ceil(B*0.6);G.need3=B-1;
@@ -468,7 +468,7 @@ function update(dt){const L=G.L,sp=G.sp;G.t+=dt;
  // clients que arriben, esperen, mengen i marxen
  for(let i=0;i<G.C;i++){const c=G.seats[i];
   if(!c){G.seatT[i]-=dt;if(G.seatT[i]<=0&&(JV.ready||JV.err||!JV.on)){let n=null;if(G.infinite){n=mkClient(L);if(Math.random()<0.25)n.hurry=true;if(Math.random()<0.12)n.gold=true;}else if(G.queue.length)n=G.queue.shift();
-    if(n){n.seat=i;n.st='in';n.t=0;n.order=G.orderN++;if(JV.ready){n.who=jWho();n.A=mkActor(n.who);}G.seats[i]=n;}}continue;}
+    if(n){n.seat=i;n.st='in';n.t=0;n.order=G.orderN++;if(JV.ready){n.who=jWho();n.A=mkActor(n.who);}G.seats[i]=n;rafaDo('hello');}}continue;}
   c.t+=dt;jTick(c,dt);
   if(c.st==='in'&&(c.A?c.seated:c.t>0.9)){c.st='wait';c.t=0;c.P=patience(c)/(G.infinite?G.hard:1);c.pat=c.P;chooseAct();}
   else if(c.st==='wait'){if(S.timed&&!TUTM){c.pat-=dt;if(c.pat<=0){loseClient(c);if(G.done)return;}}}
@@ -496,9 +496,23 @@ function autoPlay(){const b=G.bowl,c=G.act;
  const k=G.L.ings.indexOf(want),p=trayAt(k);gz.x=gz.rx=p.x;gz.y=gz.ry=p.y;}
 
 // ---------- Dibuix
-// ---------- En Rafa en 3D (three.js): model de la cara amb morph targets, animat per direccions d'os + soroll (com al visor)
-const RF={ok:false,act:'idle',left:0,w:{stir:0,serve:0,laugh:0,look:0,sad:0},B:{},rest:{},face:{parts:[],mats:[],tex:{},ex:{somriure:0,riure:0,concentracio:0,gairebe:0,celles_amunt:0,parpelleig:0},blinkT:2,blink:-1},lookT:3,t:0,last:0};
-function rafaDo(a,d){if(!RF.ok)return;RF.act=a;RF.left=d;RF.at=0}
+// ---------- En Rafa en 3D (Meshy 7 + Blender, 01-12-2026): esquelet amb mans, 15 expressions i 22 animacions fetes a Blender.
+// Totes les animacions van seguides en un sol clip; RCL en dona l'inici i el final (fotogrames a 24 fps).
+const RCL={"repos":[1,97],"saludar":[103,169],"benvingut":[175,247],"remenar":[253,293],"servir":[299,371],"tastar":[377,473],"bufar":[479,575],"ok":[581,641],"riure":[647,729],"sorpresa":[735,795],"trist":[801,885],"pensar":[891,981],"celebrar":[987,1053],"cansat":[1059,1149],"picar":[1155,1179],"aplaudir":[1185,1257],"no":[1263,1317],"si":[1323,1371],"convidar":[1377,1449],"escorrer":[1455,1521],"espolsar":[1527,1581],"encongir":[1587,1641]};
+const RF={ok:false,B:{},cur:null,name:'repos',until:0,idleT:8,lastIdle:'',t:0,last:0,parts:[],blinkT:2,blink:-1};
+window.__RF=RF;
+const RIDLE=['tastar','bufar','espolsar','escorrer','pensar','cansat','remenar'];
+function rafaPlay(n,hold){const a=RF.acts[n];if(!a)return;const T=RF.T,prev=RF.cur;
+ a.reset();a.enabled=true;a.setEffectiveWeight(1);a.setEffectiveTimeScale(1);
+ if(hold){a.setLoop(T.LoopRepeat,Infinity);RF.until=RF.t+hold}else{a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true;RF.until=0}
+ a.play();if(prev&&prev!==a)a.crossFadeFrom(prev,.25,false);RF.cur=a;RF.name=n;}
+// gestos del joc: stir (porció al bol), serve, laugh (bol perfecte), sad (client perdut), hello (client nou), win, lose
+window.__rafaDo=(a,d)=>rafaDo(a,d);
+function rafaDo(a,d){if(!RF.ok)return;const big=['riure','trist','celebrar','encongir','servir'];
+ if(a==='stir'){if(RF.name==='remenar'){RF.until=Math.max(RF.until,RF.t+1.4);return}if(big.includes(RF.name))return;rafaPlay('remenar',1.6);return}
+ if(a==='hello'){if(RF.name!=='repos'&&!RIDLE.includes(RF.name))return;rafaPlay(Math.random()<.5?'saludar':'benvingut');return}
+ if(a==='serve'&&RF.liq&&typeof BTINT!=='undefined'){RF.liq.material.color.set(BTINT[G.act?G.act.brou:0]||BTINT[0])}
+ const m={serve:'servir',laugh:Math.random()<.75?'riure':'aplaudir',sad:'trist',win:'celebrar',lose:'encongir'}[a];if(m)rafaPlay(m);}
 (function rafaInit(){const T=window.THREE;if(!T||!window.GLTFLoader||Q.get('rafa')==='0')return;
  const cv=document.createElement('canvas');RF.cw=300;RF.ch=420;cv.width=RF.cw*1.6;cv.height=RF.ch*1.6;RF.cv=cv;
  let R;try{R=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true,preserveDrawingBuffer:true})}catch(e){return}
@@ -507,42 +521,32 @@ function rafaDo(a,d){if(!RF.ok)return;RF.act=a;RF.left=d;RF.at=0}
  sc.add(new T.HemisphereLight(0xffe2c0,0x6a4a80,1.1));const sun=new T.DirectionalLight(0xffc48a,2.2);sun.position.set(-2,3,2.5);sc.add(sun);const rim=new T.DirectionalLight(0xff9a6a,2.0);rim.position.set(2.5,2,-2.5);sc.add(rim);
  const cam=new T.PerspectiveCamera(30,RF.cw/RF.ch,.1,30);cam.position.set(0.25,1.42,2.75);cam.lookAt(0,1.16,0);
  RF.T=T;RF.R=R;RF.sc=sc;RF.cam=cam;
- new window.GLTFLoader().load('rafa/rafa_cara_glb.wasm',g=>{const root=g.scene;root.rotation.y=-0.38;sc.add(root);RF.root=root;
-  root.traverse(o=>{if(o.isMesh){o.frustumCulled=false;if(o.material)o.material.envMapIntensity=.6;if(o.morphTargetDictionary&&o.morphTargetDictionary.riure!==undefined)RF.face.parts.push(o);for(const m of [].concat(o.material))if(m&&m.name==='Material_0'&&!RF.face.mats.includes(m))RF.face.mats.push(m)}if(o.isBone){RF.B[o.name]=o;RF.rest[o.name]=o.quaternion.clone()}});
-  const t0=RF.face.mats[0]&&RF.face.mats[0].map;if(t0){RF.face.tex.oberts=t0;for(const n of ['mig','tancats'])new T.TextureLoader().load('rafa/textures/ulls_'+n+'.jpg',t=>{t.flipY=t0.flipY;t.colorSpace=t0.colorSpace;t.wrapS=t0.wrapS;t.wrapT=t0.wrapT;t.needsUpdate=true;RF.face.tex[n]=t})}
-  RF.ok=true;},undefined,()=>{});})();
+ new window.GLTFLoader().load('rafa/rafa_anim_glb.wasm',g=>{const root=g.scene;root.rotation.y=-0.38;sc.add(root);RF.root=root;
+  root.traverse(o=>{if(o.isMesh){o.frustumCulled=false;for(const m of [].concat(o.material))if(m)m.envMapIntensity=.6;if(o.morphTargetDictionary)RF.parts.push(o)}});
+  RF.mixer=new T.AnimationMixer(root);RF.acts={};const all=g.animations[0];
+  for(const n in RCL)RF.acts[n]=RF.mixer.clipAction(T.AnimationUtils.subclip(all,n,RCL[n][0],RCL[n][1]+1,24));
+  RF.mixer.addEventListener('finished',e=>{if(e.action===RF.cur)rafaPlay('repos',1e9)});
+  root.traverse(o=>{if(o.isBone)RF.B[o.name]=o});
+  rafaPlay('repos',1e9);RF.ok=true;
+  // el bol modelat del joc, a les mans quan serveix (Marc, 01-12)
+  new window.GLTFLoader().load('bol/bol_glb.wasm',h=>{const b=h.scene;const e=b.getObjectByName('brou_buit');if(e)e.visible=false;const l=b.getObjectByName('brou');if(l){l.material=l.material.clone();RF.liq=l}
+   b.traverse(o=>{if(o.isMesh){o.frustumCulled=false;if(o.material)o.material.envMapIntensity=.5}});b.scale.setScalar(1.35);b.visible=false;sc.add(b);RF.bol=b;},undefined,()=>{});
+ },undefined,()=>{});})();
 const NF=[.63,1.07,1.71,2.63],NA=[.46,.30,.16,.08];
 function nz(t,s){let v=0;for(let j=0;j<4;j++)v+=Math.sin(t*NF[j]+s*(j*1.9+1.618)+j*j*.7)*NA[j];return v}
-function rafaPose(t,dt){const T=RF.T,B=RF.B,w=RF.w;if(!B.Hips)return;
- const qb=new T.Quaternion(),qa=new T.Quaternion(),qp=new T.Quaternion(),qpi=new T.Quaternion(),eu=new T.Euler(),pa=new T.Vector3(),pc=new T.Vector3(),qd=new T.Quaternion();
- const wrot=(n,x,y,z)=>{const b=B[n];if(!b)return;b.parent.getWorldQuaternion(qp);qpi.copy(qp).invert();eu.set(x,y,z,'YXZ');qa.setFromEuler(eu);qb.copy(b.quaternion);b.quaternion.copy(qpi).multiply(qa).multiply(qp).multiply(qb);};
- const aim=(bn,cn,dir)=>{const b=B[bn],c=B[cn];if(!b||!c)return;b.getWorldPosition(pa);c.getWorldPosition(pc);pc.sub(pa).normalize();qd.setFromUnitVectors(pc,dir);b.parent.getWorldQuaternion(qp);qpi.copy(qp).invert();qb.copy(b.quaternion);b.quaternion.copy(qpi).multiply(qd).multiply(qp).multiply(qb);b.updateMatrixWorld(true)};
- for(const n in RF.rest)B[n].quaternion.copy(RF.rest[n]);RF.root.updateMatrixWorld(true);
- // gest actiu; quan s'acaba torna a repòs i, de tant en tant, mira els clients
- RF.left-=dt;RF.at=(RF.at||0)+dt;if(RF.left<=0&&RF.act!=='idle'){RF.act='idle'}
- RF.lookT-=dt;if(RF.act==='idle'&&RF.lookT<=0){RF.act='look';RF.left=2.6;RF.at=0;RF.lookT=6+Math.random()*5}
- for(const k in w)w[k]+=((RF.act===k?1:0)-w[k])*Math.min(1,dt*5);
- const at=RF.at,br=Math.sin(t*1.6),sw=nz(t*.5,1.3);
- B.Hips.position.y=(B.Hips.userData.y0??(B.Hips.userData.y0=B.Hips.position.y))+br*.004-w.laugh*Math.abs(Math.sin(at*9))*.012;
- wrot('Hips',0,sw*.05,sw*.025);
- ['Spine','Spine01','Spine02'].forEach((n,i)=>wrot(n,br*.012+w.laugh*(-.06+Math.sin(at*9)*.03)+w.serve*.06+w.stir*.08+w.sad*.08,nz(t*.4,3+i)*.03+w.stir*Math.sin(at*4)*.04,-sw*.01));
- const ly=w.look*Math.sin(at*1.2)*.5+nz(t*.35,7)*.2*(1-w.look)+.12,lx=nz(t*.3,9)*.08-w.laugh*.22+w.stir*.3+w.serve*.12+w.sad*.25;
- wrot('neck',lx*.4,ly*.4,w.sad*.06);wrot('Head',lx*.6,ly*.6,nz(t*.4,11)*.05-w.sad*.08);
- const D=(x,y,z)=>new T.Vector3(x,y,z);
- const P={idle:{UA:D(.22,-.96,.10),FA:D(.12,-.85,.45)},stir:{UA:D(.30,-.80,.50),FA:D(-.25,-.25,.95),UAr:D(-.30,-.72,.62),FAr:D(.30+Math.cos(at*5)*.25,-.35+Math.sin(at*5)*.12,.90)},
-  serve:{UA:D(.22,-.42,.88),FA:D(-.12,.02,1)},laugh:{UA:D(.38,-.84,.38),FA:D(-.88,.05,.48),UAr:D(-.40,-.86,.30),FAr:D(.70,.02,.70)},look:{UA:D(.22,-.96,.10),FA:D(.12,-.85,.45)},sad:{UA:D(.18,-.98,.05),FA:D(.05,-.95,.25)}};
- const G2=['stir','serve','laugh','look','sad'],wi=Math.max(0,1-G2.reduce((a,g)=>a+w[g],0));
- ['Left','Right'].forEach((s,i)=>{const m=i?-1:1;
-  const blend=key=>{const v=new T.Vector3();for(const g of G2){const p=P[g],own=i&&p[key+'r'],k=(own?p[key+'r']:p[key]).clone();if(!own)k.x*=m;v.addScaledVector(k,w[g])}const k=P.idle[key].clone();k.x*=m;v.addScaledVector(k,wi);v.x+=nz(t,13+i+(key==='FA'?5:0))*.05;v.z+=nz(t*.8,19+i)*.05;return v.normalize()};
-  wrot(s+'Shoulder',0,0,-m*br*.015);aim(s+'Arm',s+'ForeArm',blend('UA'));aim(s+'ForeArm',s+'Hand',blend('FA'));wrot(s+'Hand',nz(t*.6,17+i)*.10,0,0);});
- // cara: riure corregit (lliurament 2 de ChatGPT), limitat a 0,65 perquè la boca no s'obri massa
- const F=RF.face;if(!F.parts.length)return;const tg={somriure:Math.max(w.serve*.8,w.look*.35,.15)*(1-w.laugh),riure:w.laugh*.65,concentracio:Math.max(w.stir*.7,w.sad*.8),gairebe:0,celles_amunt:w.laugh*.6};
- for(const k in tg)F.ex[k]+=(tg[k]-F.ex[k])*Math.min(1,dt*6);
- F.blinkT-=dt;if(F.blinkT<=0&&F.blink<0){F.blink=0;F.blinkT=2.5+Math.random()*2.5}let bl=0;if(F.blink>=0){F.blink+=dt;const u=F.blink/.22;bl=u<.5?u*2:Math.max(0,2-u*2);if(u>=1)F.blink=-1}
- F.ex.parpelleig=bl*(1-F.ex.riure);const sh=Math.max(F.ex.riure*1.4,bl);const nm=sh>.7?'tancats':sh>.3?'mig':'oberts',tx=F.tex[nm]||F.tex.oberts;for(const m of F.mats)if(tx&&m.map!==tx){m.map=tx;m.needsUpdate=true}
- for(const p of F.parts)for(const [n,i] of Object.entries(p.morphTargetDictionary))p.morphTargetInfluences[i]=F.ex[n]||0}
+function rafaStep(dt){RF.t+=dt;
+ if(RF.until&&RF.t>RF.until&&RF.name!=='repos')rafaPlay('repos',1e9);
+ // en repòs, de tant en tant fa alguna feina de cuina
+ if(RF.name==='repos'){RF.idleT-=dt;if(RF.idleT<=0){let n;do n=RIDLE[Math.floor(Math.random()*RIDLE.length)];while(n===RF.lastIdle);RF.lastIdle=n;rafaPlay(n,n==='remenar'?3:0);RF.idleT=7+Math.random()*6}}
+ RF.mixer.update(dt);
+ if(RF.bol){const a=RF.acts.servir,on=RF.name==='servir'&&a.time>.55&&a.time<2.2;RF.bol.visible=on;
+  if(on){const T=RF.T,pl=new T.Vector3(),pr=new T.Vector3();RF.root.updateMatrixWorld(true);RF.B.LeftFingers1.getWorldPosition(pl);RF.B.RightFingers1.getWorldPosition(pr);
+   RF.bol.position.copy(pl).add(pr).multiplyScalar(.5);RF.bol.position.y-=.035;RF.bol.rotation.y=RF.root.rotation.y;}}
+ // parpelleig propi per sobre de l'animació
+ RF.blinkT-=dt;if(RF.blinkT<=0&&RF.blink<0){RF.blink=0;RF.blinkT=2.5+Math.random()*2.5}let bl=0;if(RF.blink>=0){RF.blink+=dt;const u=RF.blink/.2;bl=u<.5?u*2:Math.max(0,2-u*2);if(u>=1)RF.blink=-1}
+ if(bl>0)for(const p of RF.parts)for(const n of ['eyeBlinkLeft','eyeBlinkRight']){const i=p.morphTargetDictionary[n];if(i!==undefined)p.morphTargetInfluences[i]=Math.max(p.morphTargetInfluences[i],bl)}}
 function rafaDraw(x,t){if(!RF.ok)return false;const dt=Math.min(.05,Math.max(0,t-RF.last));RF.last=t;
- try{rafaPose(t,dt);RF.R.render(RF.sc,RF.cam)}catch(e){RF.ok=false;return false}
+ try{rafaStep(dt);RF.R.render(RF.sc,RF.cam)}catch(e){RF.ok=false;return false}
  const w=RF.cw*0.92,h=RF.ch*0.92;ctx.drawImage(RF.cv,x-w/2,474-h,w,h);return true}
 // ---------- Bol i porcions en 3D (ChatGPT + Blender, lliurament 1, 29-11): brou tenyit, porcions als sis punts, caiguda amb ona
 const BW={ok:false,on:[],rings:[],brou:-1,P:{},slots:[],cw:340,ch:280,oy:22};
