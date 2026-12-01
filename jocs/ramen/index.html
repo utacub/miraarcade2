@@ -220,7 +220,7 @@ window.MA2Opts = (function () {
 </script>
 <script>
 (()=>{
-const VERSION='1.2.0';
+const VERSION='1.2.1';
 const W=1280,H=720,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -500,7 +500,7 @@ function autoPlay(){const b=G.bowl,c=G.act;
 // Totes les animacions van seguides en un sol clip; RCL en dona l'inici i el final (fotogrames a 24 fps).
 const RCL={"repos":[1,97],"saludar":[103,169],"benvingut":[175,247],"remenar":[253,293],"servir":[299,371],"tastar":[377,473],"bufar":[479,575],"ok":[581,641],"riure":[647,729],"sorpresa":[735,795],"trist":[801,885],"pensar":[891,981],"celebrar":[987,1053],"cansat":[1059,1149],"picar":[1155,1179],"aplaudir":[1185,1257],"no":[1263,1317],"si":[1323,1371],"convidar":[1377,1449],"escorrer":[1455,1521],"espolsar":[1527,1581],"encongir":[1587,1641]};
 const RF={ok:false,B:{},cur:null,name:'repos',until:0,idleT:8,lastIdle:'',t:0,last:0,parts:[],blinkT:2,blink:-1};
-window.__RF=RF;
+window.__RF=RF;window.__rafaPlay=(n,h)=>rafaPlay(n,h);
 const RIDLE=['tastar','bufar','espolsar','escorrer','pensar','cansat','remenar'];
 function rafaPlay(n,hold){const a=RF.acts[n];if(!a)return;const T=RF.T,prev=RF.cur;
  a.reset();a.enabled=true;a.setEffectiveWeight(1);a.setEffectiveTimeScale(1);
@@ -514,7 +514,7 @@ function rafaDo(a,d){if(!RF.ok)return;const big=['riure','trist','celebrar','enc
  if(a==='serve'&&RF.liq&&typeof BTINT!=='undefined'){RF.liq.material.color.set(BTINT[G.act?G.act.brou:0]||BTINT[0])}
  const m={serve:'servir',laugh:Math.random()<.75?'riure':'aplaudir',sad:'trist',win:'celebrar',lose:'encongir'}[a];if(m)rafaPlay(m);}
 (function rafaInit(){const T=window.THREE;if(!T||!window.GLTFLoader||Q.get('rafa')==='0')return;
- const cv=document.createElement('canvas');RF.cw=300;RF.ch=420;cv.width=RF.cw*1.6;cv.height=RF.ch*1.6;RF.cv=cv;
+ const cv=document.createElement('canvas');RF.cw=390;RF.ch=420;cv.width=RF.cw*1.6;cv.height=RF.ch*1.6;RF.cv=cv;
  let R;try{R=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true,preserveDrawingBuffer:true})}catch(e){return}
  R.setPixelRatio(1);R.setSize(cv.width,cv.height,false);R.setClearColor(0x000000,0);R.outputColorSpace=T.SRGBColorSpace;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.05;
  const sc=new T.Scene();if(window.RoomEnvironment){const pm=new T.PMREMGenerator(R);sc.environment=pm.fromScene(new window.RoomEnvironment(),.04).texture;}
@@ -847,7 +847,7 @@ function drawPlay(){const L=G.L;backdrop(G.z,G.t);
  const live=!G.done&&!G.roulette;
  // clients i tiquets
  for(let i=0;i<G.C;i++){const c=G.seats[i];if(c)client(c,seatX(i));}
- const rOK=rafaDraw(1172,G.t);
+ const rOK=rafaDraw(1125,G.t);
  counterAndFloor();
  for(let i=0;i<G.C;i++){const c=G.seats[i];if(!c)continue;ticket(c,seatX(i));
   const can=live&&L.choose&&c.st==='wait'&&waiting().length>1&&!G.bowl.items.length&&G.bowl.st==='ready'&&G.act!==c;
