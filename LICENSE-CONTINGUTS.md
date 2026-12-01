@@ -11,6 +11,7 @@ El codi de la closca i dels jocs té la llicència GNU GPL 3.0 o posterior (fitx
 Aquests elements conserven la seva pròpia llicència o són marques dels seus titulars, i no s'inclouen ni en la CC BY-NC-SA 4.0 ni en la GPL:
 
 - La biblioteca three.js, amb la llicència MIT (Copyright © three.js authors).
+- El motor de física Rapier (https://rapier.rs), amb la llicència Apache 2.0 (Copyright © Dimforge; text de la llicència: https://www.apache.org/licenses/LICENSE-2.0).
 - Les tipografies (Unbounded, Space Grotesk, Archivo i les dels jocs), amb la SIL Open Font License 1.1.
 - Els logotips de la UTAC, la Universitat de Barcelona, la Fundació Bosch i Gimpera i la Generalitat de Catalunya, que són marques dels seus titulars.
 
