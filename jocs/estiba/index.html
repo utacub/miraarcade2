@@ -3916,7 +3916,7 @@ window.MA2Opts = (function () {
 (async()=>{
 await window.RAPIER.init();
 const GLBN=["barca", "barca_carrega", "bota", "caixa", "caixa_daurada", "cistell", "extra", "fanal", "focs", "gabia", "gerra", "grua", "halvor", "lian", "lletera", "piano", "ramiro", "roda", "rodag", "sac", "taulo", "trineu"],GLBS={"alta": {"barca": 629932, "barca_carrega": 1609868, "bota": 513832, "caixa": 479116, "caixa_daurada": 505036, "cistell": 862376, "extra": 616796, "fanal": 546664, "focs": 496840, "gabia": 846872, "gerra": 458832, "grua": 791956, "halvor": 6894964, "lian": 7032984, "lletera": 352516, "piano": 790952, "ramiro": 6758116, "roda": 321316, "rodag": 407544, "sac": 787684, "taulo": 519496, "trineu": 674068}, "baixa": {"barca": 316256, "barca_carrega": 912796, "bota": 264328, "caixa": 177132, "caixa_daurada": 181756, "cistell": 390200, "extra": 292504, "fanal": 235600, "focs": 188256, "gabia": 478936, "gerra": 229960, "grua": 502824, "lletera": 125540, "piano": 458008, "roda": 108504, "rodag": 116908, "sac": 431192, "taulo": 257540, "trineu": 395772, "halvor": 1244004, "lian": 1349852, "ramiro": 1320668}},IMGN=["buc_groc", "fons_0", "fons_1", "fons_2", "fons_3", "fons_4", "fons_5", "halvor_0", "halvor_1", "halvor_2", "halvor_3", "mapa", "portada", "premi_0", "premi_1", "premi_2", "segells", "gavina", "quadern", "veins_d", "veins_e"],IMGW=["gavina", "quadern", "veins_d", "veins_e"];
-const VERSION='1.2.1';
+const VERSION='1.2.2';
 const W=1280,H=720,TAU=Math.PI*2;
 const cv=document.getElementById('c');let ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -4222,7 +4222,7 @@ function shade(hex,k){const c=new T3.Color(hex);c.multiplyScalar(k);return c}
 const MAT={caixa:[0.5,0.55,0.1],sac:[0.6,0.9,0],roda:[1,0.55,0.05],bota:[0.85,0.5,0.1],lletera:[0.8,0.4,0.12],taulo:[0.55,0.55,0.1],gerra:[0.7,0.5,0.06],cistell:[0.5,0.7,0.03],fanal:[0.3,0.4,0.1],gabia:[0.25,0.55,0.08],extra:[0.5,0.55,0.1],trineu:[0.2,0.55,0.1],rodag:[0.55,0.55,0.03],barca:[0.2,0.5,0.08],piano:[0.3,0.5,0.05],focs:[0.35,0.55,0.08]};
 const KCACHE={};
 const COLP=new Map(); // col·lisionador -> peça (per saber sobre què reposa una peça)
-const FRAGIL={fanal:1}; // peces que no aguanten pes: no es lliguen fins a salpar i res no s'hi pot recolzar
+const FRAGIL={fanal:1}; // peces que no aguanten pes: res no s'hi pot recolzar (es lliguen de seguida, però si s'hi recolza una peça es deslliguen i bolquen)
 function pieceOf(c){const p=c&&COLP.get(c.handle);return p&&!p.fallen&&!p.gone&&G.pieces.includes(p)?p:null}
 function colData(key,k){const id=key+'|'+k.toFixed(4);if(KCACHE[id])return KCACHE[id];const C=COL[key],o={C,k};
  const sc=a=>{const f=new Float32Array(a.length);for(let i=0;i<a.length;i++)f[i]=a[i]*k;return f};
@@ -4404,7 +4404,10 @@ function evalAt(p,x,y0,gh){const e={x,y:WATER,v:'water',B:null,why:'cau a l\'aig
  // alçada: després d'aquesta peça hi ha de cabre, sota la grua, tot el que encara ha d'arribar a aquesta barca
  if(G.phase!=='lower'&&G.noLim!==p.id){const hm=hRem(B);if(hm>0&&y+p.h/2>TY-L0-hm-0.12){e.v='deny';e.why='massa amunt';return e}}
  {const under=[hit.collider];for(const dx of[bc,bc-bh*0.8,bc+bh*0.8]){const h=world.castRay(new R.Ray({x:x+dx,y:yb,z:0},{x:0,y:-1,z:0}),0.3,true);if(h)under.push(h.collider)}
-  if(under.some(c=>{const q=pieceOf(c);return q&&FRAGIL[q.type]})){e.v='tip';e.why='el fanal no aguanta pes';e.fan=true;return e}}
+  // també si només en toca un tros: la forma de la peça, 4 cm més avall del lloc on reposaria, no pot tocar cap fanal
+  let fan=under.some(c=>{const q=pieceOf(c);return q&&FRAGIL[q.type]});
+  if(!fan)world.intersectionsWithShape({x,y:y-0.04,z:0},p.crot,p.cshape,c=>{const q=pieceOf(c);if(q&&q!==p&&FRAGIL[q.type]){fan=true;return false}return true});
+  if(fan){e.v='tip';e.why='el fanal no aguanta pes';e.fan=true;return e}}
  if(G.glue>0){e.v='ok';e.why='s\'enganxarà';return e}
  if(p.shape==='cylZ'){ // peces rodones: el veredicte surt del relleu real (rollTrace), perquè l'avís de l'ombra sigui cert
   if(gh&&G.rc&&G.rc.p===p&&Math.abs(G.rc.x-x)<0.02&&G.t-G.rc.t<0.1&&G.t>=G.rc.t){e.v=G.rc.v;e.why=G.rc.why;return e}
@@ -4453,16 +4456,24 @@ function release(){const p=G.cur,c=curPos(),Lp=G.rl+p.h/2;
  for(const d of colDescs(p)){const c=world.createCollider(d,p.body);COLP.set(c.handle,p);}p.relT=0;p.calm=0;p.vprev=1.2;p.hitS=false;p.glue=G.glue>0&&!(G.ghost&&G.ghost.fan);G.pieces.push(p);G.lastP=p;
  if(G.ghostMesh){worldG.remove(G.ghostMesh);G.ghostMesh.material.dispose();G.ghostMesh=null;}
  G.phase='settle';G.phT=0;G.dropP=0;}
-function tie(p,B){if(p.tied||p.fallen||!p.body)return;const bt=B.body.translation(),br=B.body.rotation(),pt=p.body.translation(),pr=p.body.rotation();
+function tie(p,B){if(p.tied||p.fallen||!p.body)return;if(G.ev&&FRAGIL[p.type])G.ev.push({t:+G.t.toFixed(1),k:'fanal lligat',id:p.id});const bt=B.body.translation(),br=B.body.rotation(),pt=p.body.translation(),pr=p.body.rotation();
  const qb=_q.set(br.x,br.y,br.z,br.w).invert();const lp=_v.set(pt.x-bt.x,pt.y-bt.y,pt.z-bt.z).applyQuaternion(qb).clone();const lq=_q2.set(pr.x,pr.y,pr.z,pr.w).premultiply(qb).clone();
  p.m=p.body.mass()||p.m||0;world.removeRigidBody(p.body);p.body=null;
- for(const d of colDescs(p,lp,lq)){const c=world.createCollider(d,B.body);COLP.set(c.handle,p);}
- worldG.remove(p.mesh);B.grp.add(p.mesh);p.mesh.position.copy(lp);p.mesh.quaternion.copy(lq);p.tied=true;p.boat=B;p.lx=lp.x;
+ p.tc=[];for(const d of colDescs(p,lp,lq)){const c=world.createCollider(d,B.body);COLP.set(c.handle,p);p.tc.push(c);}
+ worldG.remove(p.mesh);B.grp.add(p.mesh);p.mesh.position.copy(lp);p.mesh.quaternion.copy(lq);p.tied=true;p.boat=B;p.lx=lp.x;const n0=p.mesh.children.length;
  // cordes, ajustades a la forma del model
  const rm=new T3.MeshStandardMaterial({color:0xe8c88a,roughness:0.9}),C=p.cd.C,k=p.cd.k;
  if(C.rx){for(const s of C.rx){const m=new T3.Mesh(new T3.BoxGeometry(0.06,(s[2]-s[1])*k+0.03,(s[4]-s[3])*k+0.03),rm);m.position.set(s[0]*k,(s[1]+s[2])/2*k,(s[3]+s[4])/2*k);p.mesh.add(m)}}
  else if(C.ry){const m=new T3.Mesh(new T3.CylinderGeometry(1,1,0.07,24),rm);m.scale.set(C.ry[1]*k+0.015,1,C.ry[2]*k+0.015);m.position.y=C.ry[0]*k;p.mesh.add(m)}
- else{const s=new T3.Mesh(new T3.CylinderGeometry(p.r+0.015,p.r+0.015,0.07,24),rm);if(p.shape==='cylZ')s.rotation.x=Math.PI/2;p.mesh.add(s)}}
+ else{const s=new T3.Mesh(new T3.CylinderGeometry(p.r+0.015,p.r+0.015,0.07,24),rm);if(p.shape==='cylZ')s.rotation.x=Math.PI/2;p.mesh.add(s)}
+ p.ropes=p.mesh.children.slice(n0);}
+// deslligar (només el fanal: si algú hi recolza una peça, cedeix): torna a ser una peça lliure a la mateixa posició
+function untie(p){if(!p.tied)return;const B=p.boat,bt=B.body.translation(),br=B.body.rotation(),qb=new T3.Quaternion(br.x,br.y,br.z,br.w);
+ const wp=p.mesh.position.clone().applyQuaternion(qb).add(new T3.Vector3(bt.x,bt.y,bt.z)),wq=qb.clone().multiply(p.mesh.quaternion);
+ for(const c of p.tc||[]){COLP.delete(c.handle);world.removeCollider(c,false);}p.tc=null;for(const r of p.ropes||[])p.mesh.remove(r);p.ropes=null;
+ B.grp.remove(p.mesh);worldG.add(p.mesh);p.mesh.position.copy(wp);p.mesh.quaternion.copy(wq);
+ p.body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(wp.x,wp.y,wp.z).setRotation({x:wq.x,y:wq.y,z:wq.z,w:wq.w}).setAngularDamping(0.15).setLinearDamping(0.03).setCcdEnabled(true));
+ for(const d of colDescs(p)){const c=world.createCollider(d,p.body);COLP.set(c.handle,p);}p.tied=false;p.boat=null;}
 // Lligar només el que està ben estibat: es prova en una còpia del món si cada peça solta aguantaria una inclinació
 // de la barca cap als quatre costats; la que es mou (torre mal recolzada, bóta sense falca) queda solta.
 const TILT=[[0.21,0],[-0.21,0],[0,0.16],[0,-0.16]];
@@ -4481,7 +4492,7 @@ function tieRun(){const J=G.tieJob,a=TILT[J.i];let w=null;
  catch(e){console.warn('lligada',e);J.i=TILT.length;J.bad=new Set(J.L);}
  if(w){try{w.free()}catch(e){}}
  if(++J.i>=TILT.length){G.tieJob=null;let n=0;
-  J.L.forEach((p,i)=>{if(J.bad.has(p)||p.tied||p.fallen||!p.body||p===G.cur||FRAGIL[p.type]||tiltOf(p)>12)return;const t=p.body.translation(),o=J.p0[i],B=onBoat(p);
+  J.L.forEach((p,i)=>{if(J.bad.has(p)||p.tied||p.fallen||!p.body||p===G.cur||tiltOf(p)>12)return;const t=p.body.translation(),o=J.p0[i],B=onBoat(p);
    if(!B||speedOf(p)>0.5||Math.hypot(t.x-o.x,t.y-o.y,t.z-o.z)>0.25)return;tie(p,B);n++;});
   if(n){SND.tie();G.banner={t:0,a:'Lligat!',b:'El que està ben estibat ja no pot caure'};}
   G.looseN=J.L.length-n;}}
@@ -4510,7 +4521,7 @@ function placedOK(p,B){G.streak++;mood('cheer',(p.gold||p.gran||G.streak%3===0)?
  const t=p.tied?{x:B.body.translation().x+p.lx,y:p.mesh.position.y}:p.body.translation();
  fx3('+'+pts+(mult>1?'  ×'+mult:''),t.x,t.y+p.h/2+0.4,0,'#fff1a8');if(upright&&p.shape==='box')fx3('Ben posada',t.x,t.y+p.h/2+0.75,0,'#ffffff',20);
  if(p.extra){G.extraN++;rare('extra');}
- if(G.goodSince>=TIE_N){G.tieDue=true;G.goodSince=0;}
+ if(G.goodSince>=TIE_N){G.tieDue=true;G.goodSince=0;}else if((FRAGIL[p.type]||PT[p.type].wig)&&!p.tied)G.tieDue=true; // el fanal i la cabra: els mariners els lliguen de seguida
  if(p.gold&&!p.fallen){G.roulette={t:0,pick:null};}
  G.cur=null;G.phase='rest';G.phT=0;}
 function finish(ok,why){if(G.done||TUTM)return;G.done=true;mood(ok?'end':'sad');G.ok=ok;G.why=why;G.phase='end';G.phT=0;
@@ -4543,19 +4554,25 @@ function step(h){const L=G.L,sp=G.sp;G.t+=h;G.phT+=h;
   if(G.wind&&!p.fallen)b.applyImpulse({x:G.wind*m*(p.shape==='cylZ'?0.3:1)*clamp(1.46*p.h*p.d/Math.max(m,0.01),1.3,3)*h,y:0,z:0},true); // el vent empeny més el que és lleuger i alt, i molt poc les peces rodones i denses
   const sub=clamp((WATER-(t.y-p.h/2))/p.h,0,1);
   if(sub>0){b.applyImpulse({x:0.25*m*h*sub,y:m*GRAV*1.7*sub*h,z:0.1*m*h*sub},true);const v=b.linvel(),w=b.angvel(),k=1-Math.min(0.9,3*h*sub),k2=1-Math.min(0.9,2.2*h*sub);b.setLinvel({x:v.x*k,y:v.y*k,z:v.z*k},true);b.setAngvel({x:w.x*k2,y:w.y*k2,z:w.z*k2},true);}
-  if(PT[p.type].wig&&!p.fallen){p.goat=(p.goat||1)-h;if(p.goat<=0){p.goat=rnd(0.9,1.5);b.applyImpulse({x:rnd(-1,1)*m*0.55,y:m*0.35,z:rnd(-1,1)*m*0.2},true);if(p.aPush)p.aPush.reset().play();}}}
+  if(PT[p.type].wig&&!p.fallen){p.goat=(p.goat||1)-h;if(p.goat<=0){p.goat=rnd(0.9,1.5);const OB=onBoat(p);
+   if(OB){const dx=OB.body.translation().x-t.x;b.applyImpulse({x:clamp(dx,-1,1)*m*0.1,y:m*0.3,z:-clamp(t.z,-1,1)*m*0.12},true);} // a coberta la cabra fa botar la gàbia al seu lloc: es veu viva però no se'n va de la barca
+   else b.applyImpulse({x:rnd(-1,1)*m*0.55,y:m*0.35,z:rnd(-1,1)*m*0.2},true);if(p.aPush)p.aPush.reset().play();}}}
  // grua
  craneStep(h);
  world.step();
  if(G.tieJob){if(G.tieJob.n++%6===0)tieRun();}else if(G.tieDue&&!G.done&&G.phase!=='sail'&&G.phase!=='settle'){G.tieDue=false;tieStart();}
  // després del pas
  // el fanal no aguanta pes: si una peça hi reposa a sobre, el fanal cedeix i bolca
- for(const p of G.pieces){if(!FRAGIL[p.type]||!p.body||p.fallen||p.tied||tiltOf(p)>30)continue;const t=p.body.translation();let ld=null;
-  for(let i=0;i<p.body.numColliders();i++){const c=p.body.collider(i);world.contactPairsWith(c,c2=>{if(ld)return;const q=pieceOf(c2);if(!q||q===p)return;
+ for(const p of G.pieces){if(!FRAGIL[p.type]||p.fallen||(!p.body&&!p.tied))continue;let t,cols=[];
+  if(p.tied){const bt=p.boat.body.translation(),br=p.boat.body.rotation(),w=p.mesh.position.clone().applyQuaternion(new T3.Quaternion(br.x,br.y,br.z,br.w));t={x:bt.x+w.x,y:bt.y+w.y,z:bt.z+w.z};cols=p.tc||[];}
+  else{if(tiltOf(p)>30)continue;t=p.body.translation();for(let i=0;i<p.body.numColliders();i++)cols.push(p.body.collider(i));}
+  let ld=null;
+  for(const c of cols){world.contactPairsWith(c,c2=>{if(ld)return;const q=pieceOf(c2);if(!q||q===p)return;
    const qy=q.body?q.body.translation().y:q.boat.body.translation().y+q.mesh.position.y;if(qy<t.y+p.h*0.3)return;
-   let n=0;world.contactPair(c,c2,m=>{n+=m.numContacts()});if(n>0)ld=q;});}
-  if(ld){p.load=(p.load||0)+h;if(p.load>0.25){const qx=ld.body?ld.body.translation().x:ld.boat.body.translation().x+ld.lx,dir=Math.sign(t.x-qx)||(Math.random()<0.5?-1:1),m=p.body.mass();
-    p.body.applyImpulseAtPoint({x:dir*m*2.4,y:0,z:m*0.4},{x:t.x,y:t.y+p.h*0.45,z:t.z},true);p.load=-0.5;SND.thunk(0);}}
+   let n=0;world.contactPair(c,c2,m=>{const nv=m.normal();if(Math.abs(nv.y)>0.6)n+=m.numContacts()});if(n>0)ld=q;});}
+  // cedeix cap al mig de la barca: el que hi havia a sobre cau, però el fanal no surt volant a l'aigua
+  if(ld){p.load=(p.load||0)+h;if(p.load>0.25){if(G.ev)G.ev.push({t:+G.t.toFixed(1),k:'fanal cedeix',id:p.id,tied:p.tied,by:ld.type,byTied:ld.tied,dy:+((ld.body?ld.body.translation().y:ld.boat.body.translation().y+ld.mesh.position.y)-t.y).toFixed(2)});if(p.tied)untie(p);const OB=onBoat(p),bx=OB?OB.body.translation().x:0,dir=Math.sign(bx-t.x)||(Math.random()<0.5?-1:1),m=p.body.mass();
+    p.body.applyImpulseAtPoint({x:dir*m*1.6,y:0,z:-Math.sign(t.z||1)*m*0.25},{x:t.x,y:t.y+p.h*0.45,z:t.z},true);p.load=-0.5;SND.thunk(0);}}
   else if(p.load>0)p.load=0;}
  for(const p of G.pieces){if(!p.body)continue;const t=p.body.translation();
   if(!p.fallen&&t.y<WATER+0.02){pieceFell(p);}
