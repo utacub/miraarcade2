@@ -3916,7 +3916,7 @@ window.MA2Opts = (function () {
 (async()=>{
 await window.RAPIER.init();
 const GLBN=["barca", "barca_carrega", "bota", "caixa", "caixa_daurada", "cistell", "extra", "fanal", "focs", "gabia", "gerra", "grua", "halvor", "lian", "lletera", "piano", "ramiro", "roda", "rodag", "sac", "taulo", "trineu"],GLBS={"alta": {"barca": 629932, "barca_carrega": 1609868, "bota": 513832, "caixa": 479116, "caixa_daurada": 505036, "cistell": 862376, "extra": 616796, "fanal": 546664, "focs": 496840, "gabia": 846872, "gerra": 458832, "grua": 791956, "halvor": 6894964, "lian": 7032984, "lletera": 352516, "piano": 790952, "ramiro": 6758116, "roda": 321316, "rodag": 407544, "sac": 787684, "taulo": 519496, "trineu": 674068}, "baixa": {"barca": 316256, "barca_carrega": 912796, "bota": 264328, "caixa": 177132, "caixa_daurada": 181756, "cistell": 390200, "extra": 292504, "fanal": 235600, "focs": 188256, "gabia": 478936, "gerra": 229960, "grua": 502824, "lletera": 125540, "piano": 458008, "roda": 108504, "rodag": 116908, "sac": 431192, "taulo": 257540, "trineu": 395772, "halvor": 1244004, "lian": 1349852, "ramiro": 1320668}},IMGN=["buc_groc", "fons_0", "fons_1", "fons_2", "fons_3", "fons_4", "fons_5", "halvor_0", "halvor_1", "halvor_2", "halvor_3", "mapa", "portada", "premi_0", "premi_1", "premi_2", "segells", "gavina", "quadern", "veins_d", "veins_e"],IMGW=["gavina", "quadern", "veins_d", "veins_e"];
-const VERSION='1.2.2';
+const VERSION='1.2.3';
 const W=1280,H=720,TAU=Math.PI*2;
 const cv=document.getElementById('c');let ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -4889,6 +4889,7 @@ function drawOpt(){bg('mapa',0.74);
 // Es retallen del verd fotograma a fotograma abans de publicar (estiba/clips/retalla.py: croma + silueta, sense vora verda).
 // Si el vídeo no es pot reproduir (estalvi d'energia, navegador antic), es dibuixa la imatge fixa.
 const CLIP={};
+const ALUT=new Uint8Array(256).map((_,a)=>a<12?0:a>243?255:Math.round((a-12)*1.104));
 function clipGet(k){let c=CLIP[k];
  if(!c){const v=document.createElement('video');c=CLIP[k]={v,cv:document.createElement('canvas'),t:-1,ok:false,tryAt:-9,n:0,used:0};
   v.muted=true;v.defaultMuted=true;v.loop=true;v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('muted','');v.preload='auto';v.src='img/'+k+'.mp4';
@@ -4896,18 +4897,14 @@ function clipGet(k){let c=CLIP[k];
  c.used=now;const v=c.v;if(v.paused&&c.n<6&&now-c.tryAt>2){c.tryAt=now;c.n++;const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{});}
  if(!c.ok||v.readyState<2||!v.videoWidth)return null;
  if(v.currentTime!==c.t||!c.out){c.t=v.currentTime;const w=v.videoWidth,h=v.videoHeight>>1;
-  if(!c.out||c.w!==w||c.h!==h){c.cv.width=w;c.cv.height=h*2;c.x=c.cv.getContext('2d',{willReadFrequently:true});c.out=document.createElement('canvas');c.out.width=w;c.out.height=h;c.ox=c.out.getContext('2d');c.o=c.ox.createImageData(w,h);c.w=w;c.h=h;}
-  c.x.drawImage(v,0,0);const p=c.x.getImageData(0,0,w,h*2).data,q=c.o.data,n=w*h*4;
-  for(let i=0;i<n;i+=4){let a=p[n+i+1];a=a<12?0:a>243?255:(a-12)*1.104;q[i]=p[i];q[i+1]=p[i+1];q[i+2]=p[i+2];q[i+3]=a;}
+  if(!c.out||c.w!==w||c.h!==h){c.cv.width=w;c.cv.height=h*2;c.x=c.cv.getContext('2d',{willReadFrequently:true});c.out=document.createElement('canvas');c.out.width=w;c.out.height=h;c.ox=c.out.getContext('2d');c.o=c.ox.createImageData(w,h);c.q=new Uint32Array(c.o.data.buffer);c.w=w;c.h=h;}
+  // color de la meitat de dalt + transparència (el verd de la meitat de baix), un píxel sencer de cop
+  c.x.drawImage(v,0,0);const p=new Uint32Array(c.x.getImageData(0,0,w,h*2).data.buffer),q=c.q,n=w*h;
+  for(let i=0;i<n;i++)q[i]=(p[i]&0xffffff)|ALUT[(p[n+i]>>>8)&255]<<24;
   c.ox.putImageData(c.o,0,0);
-  if(!c.box){let x0=w,x1=0,y0=h,y1=0;for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2)if(q[(y*w+x)*4+3]>128){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}if(x1>x0)c.box=[x0,y0,x1,y1];}
-  if(k==='veins')c.seam=seamOf(q,w,h);}
+  if(!c.box){let x0=w,x1=0,y0=h,y1=0;for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2)if((q[y*w+x]>>>24)>128){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}if(x1>x0)c.box=[x0,y0,x1,y1];}
+}
  return c.box?c:null;}
-// costura entre els dos grups de veïns: el camí de dalt a baix que travessa menys figura (es recalcula a cada fotograma)
-function seamOf(q,w,h){const a0=Math.round(w*0.4),bw=Math.round(w*0.18);let D=new Float32Array(bw);const P=new Int8Array(bw*h);
- for(let x=0;x<bw;x++)D[x]=q[(a0+x)*4+3];
- for(let y=1;y<h;y++){const N=new Float32Array(bw);for(let x=0;x<bw;x++){let b=D[x],o=0;if(x>0&&D[x-1]<b){b=D[x-1];o=-1}if(x<bw-1&&D[x+1]<b){b=D[x+1];o=1}N[x]=b+q[(y*w+a0+x)*4+3]+Math.abs(x-bw/2)*0.02;P[y*bw+x]=o}D=N}
- let bx=0;for(let x=1;x<bw;x++)if(D[x]<D[bx])bx=x;const sm=new Int16Array(h);for(let y=h-1;y>=0;y--){sm[y]=a0+bx;if(y>0)bx+=P[y*bw+bx]}return sm}
 function clipIdle(){for(const k in CLIP){const c=CLIP[k];if(!c.v.paused&&now-c.used>0.6)c.v.pause();}}
 // la gavina (clip o imatge fixa), centrada a cx,cy i amb l'amplada w de les ales; flip = mira a l'esquerra
 function drawGull(cx,cy,w,flip){ctx.save();ctx.translate(cx,cy);if(flip)ctx.scale(-1,1);const c=clipGet('gavina');
@@ -4924,11 +4921,11 @@ function drawGullFx(){const f=G.gullFx;if(!f)return;const T=2.6,u=(G.t-f.t0)/T;i
  const a=clamp(Math.min(u/0.06,(1-u)/0.1),0,1),sc=u>0.85?1-0.4*(u-0.85)/0.15:1,w=160*sc,h=im&&im.ok?w*im.naturalHeight/im.naturalWidth:w*0.7;
  ctx.save();ctx.globalAlpha=a;if(carry)drawThumb(f.type,f.gold,x+w*0.03,y+h*0.42+18*sc,62*sc);
  ctx.translate(x,y);ctx.rotate(tilt);drawGull(0,0,w,true);ctx.restore();}
-// veïns del moll celebrant (pantalla de resultats quan surt bé): tres a cada costat, amb un balanceig suau
-function drawVeins(){const c=clipGet('veins');
- if(c&&c.seam){const[x0,y0,x1,y1]=c.box,s=320/(y1-y0),dy=H-4-y1*s,sm=c.seam,h=c.h,fw=c.w*s;
-  for(const[dx,ex]of[[6-x0*s,0],[W-6-x1*s,fw]]){ctx.save();ctx.beginPath();ctx.moveTo(dx+ex,dy);for(let y=0;y<h;y+=3)ctx.lineTo(dx+sm[y]*s,dy+y*s);ctx.lineTo(dx+sm[h-1]*s,dy+h*s);ctx.lineTo(dx+ex,dy+h*s);ctx.closePath();ctx.clip();ctx.drawImage(c.out,dx,dy,fw,h*s);ctx.restore();}
-  return}
+// veïns del moll celebrant (pantalla de resultats quan surt bé): tres a cada costat. Cada veí té el seu clip, i tots sis
+// van dins un sol vídeo (img/veins6.mp4). VEI6: [veí, x, y, w, h a l'atles, x, y, w, h a la imatge del moll gent_moll.png]
+const VEI6=[[1,6,48,143,478,23.6,-1.8,237.8,796.6],[2,155,7,244,519,238.9,-70.9,406.2,865.6],[3,405,81,247,445,577.9,56.5,411.3,741.7],[4,658,42,257,484,926.4,-15.0,428.0,806.8],[5,921,68,199,458,1314.4,33.5,331.6,763.4],[6,1126,68,182,458,1615.7,30.3,303.3,763.4]];
+function drawVeins(){const c=VEI6.length?clipGet('veins6'):null;
+ if(c){const S=0.44,gy=H-8-794*S;for(const[n,ax,ay,aw,ah,sx,sy,sw,sh]of VEI6){const ox=n<=3?6-26*S:W-6-1900*S;ctx.drawImage(c.out,ax,ay,aw,ah,ox+sx*S,gy+sy*S,sw*S,sh*S);}return}
  const t=now;for(const[k,x,ph]of[['veins_e',6,0],['veins_d',W-6,1.7]]){const im=IMGS[k];if(!im||!im.ok)continue;const h=360,w=h*im.naturalWidth/im.naturalHeight,b=Math.abs(Math.sin(t*2.6+ph))*7;
   ctx.drawImage(im,k==='veins_e'?x:x-w,H-h-b+4,w,h);}}
 function drawBrief(){const L=G.L,two=G.boats.length>1;drawPlay();Dw.begin();ctx.fillStyle='rgba(44,24,28,.6)';ctx.fillRect(0,0,W,H);
