@@ -3915,8 +3915,8 @@ window.MA2Opts = (function () {
 <script>
 (async()=>{
 await window.RAPIER.init();
-const GLBN=["barca", "barca_carrega", "bota", "caixa", "caixa_daurada", "cistell", "extra", "fanal", "focs", "gabia", "gerra", "grua", "halvor", "lian", "lletera", "piano", "ramiro", "roda", "rodag", "sac", "taulo", "trineu"],GLBS={"alta": {"barca": 629932, "barca_carrega": 1609868, "bota": 513832, "caixa": 479116, "caixa_daurada": 505036, "cistell": 862376, "extra": 616796, "fanal": 546664, "focs": 496840, "gabia": 846872, "gerra": 458832, "grua": 791956, "halvor": 6894964, "lian": 7032984, "lletera": 352516, "piano": 790952, "ramiro": 6758116, "roda": 321316, "rodag": 407544, "sac": 787684, "taulo": 519496, "trineu": 674068}, "baixa": {"barca": 316256, "barca_carrega": 912796, "bota": 264328, "caixa": 177132, "caixa_daurada": 181756, "cistell": 390200, "extra": 292504, "fanal": 235600, "focs": 188256, "gabia": 478936, "gerra": 229960, "grua": 502824, "lletera": 125540, "piano": 458008, "roda": 108504, "rodag": 116908, "sac": 431192, "taulo": 257540, "trineu": 395772, "halvor": 1244004, "lian": 1349852, "ramiro": 1320668}},IMGN=["fons_0", "fons_1", "fons_2", "fons_3", "fons_4", "fons_5", "halvor_0", "halvor_1", "halvor_2", "halvor_3", "mapa", "portada", "premi_0", "premi_1", "premi_2", "segells", "gavina", "quadern", "veins_d", "veins_e"],IMGW=["gavina", "quadern", "veins_d", "veins_e"];
-const VERSION='1.2';
+const GLBN=["barca", "barca_carrega", "bota", "caixa", "caixa_daurada", "cistell", "extra", "fanal", "focs", "gabia", "gerra", "grua", "halvor", "lian", "lletera", "piano", "ramiro", "roda", "rodag", "sac", "taulo", "trineu"],GLBS={"alta": {"barca": 629932, "barca_carrega": 1609868, "bota": 513832, "caixa": 479116, "caixa_daurada": 505036, "cistell": 862376, "extra": 616796, "fanal": 546664, "focs": 496840, "gabia": 846872, "gerra": 458832, "grua": 791956, "halvor": 6894964, "lian": 7032984, "lletera": 352516, "piano": 790952, "ramiro": 6758116, "roda": 321316, "rodag": 407544, "sac": 787684, "taulo": 519496, "trineu": 674068}, "baixa": {"barca": 316256, "barca_carrega": 912796, "bota": 264328, "caixa": 177132, "caixa_daurada": 181756, "cistell": 390200, "extra": 292504, "fanal": 235600, "focs": 188256, "gabia": 478936, "gerra": 229960, "grua": 502824, "lletera": 125540, "piano": 458008, "roda": 108504, "rodag": 116908, "sac": 431192, "taulo": 257540, "trineu": 395772, "halvor": 1244004, "lian": 1349852, "ramiro": 1320668}},IMGN=["buc_groc", "fons_0", "fons_1", "fons_2", "fons_3", "fons_4", "fons_5", "halvor_0", "halvor_1", "halvor_2", "halvor_3", "mapa", "portada", "premi_0", "premi_1", "premi_2", "segells", "gavina", "quadern", "veins_d", "veins_e"],IMGW=["gavina", "quadern", "veins_d", "veins_e"];
+const VERSION='1.2.1';
 const W=1280,H=720,TAU=Math.PI*2;
 const cv=document.getElementById('c');let ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -4256,13 +4256,16 @@ function colDescs(p,lp,lq){const m=MAT[p.type]||[0.5,0.55,0.08],cd=p.cd,out=[];
  else for(const a of cd.parts){if(a.cy)put(R.ColliderDesc.cylinder(a.cy[1],a.cy[0]),a.cy[2],a.cy[3],a.cy[4],null);else if(a.box)put(R.ColliderDesc.cuboid(a.box[0],a.box[1],a.box[2]),a.box[3],a.box[4],a.box[5],null);else put(R.ColliderDesc.convexHull(a.pts),0,0,0,null);}
  return out}
 // dues barques: es distingeixen només pel color (buc, coberta tenyida, requadres de la barra dreta)
-const BOATC=[{hull:'#b8322e',tint:'#ffa08a',ui:'#ff8f7c'},{hull:'#2f7f8f',tint:'#9af2ff',ui:'#5fd6e2'}];
+const BOATC=[{hull:'#b8322e',tint:'#ffa08a',ui:'#ff8f7c'},{hull:'#e0a516',tint:'#ffe27a',ui:'#ffd23f',tex:'buc_groc'}];
 // fusta pintada: la textura es dessatura i després agafa el color (multiplicar el marró pel turquesa el tornaria verd oliva)
 function paintWood(m){m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`#ifdef USE_MAP
  vec4 sampledDiffuseColor=texture2D(map,vMapUv);float lw=dot(sampledDiffuseColor.rgb,vec3(0.299,0.587,0.114));
  sampledDiffuseColor.rgb=mix(sampledDiffuseColor.rgb,vec3(lw),0.72)*1.35;diffuseColor*=sampledDiffuseColor;
 #endif`)};m.customProgramCacheKey=()=>'fustaPintada';}
-function boatColour(B,i){const c=BOATC[i];B.hull=c.hull;B.tint=c.tint;B.ui=c.ui;B.ci=i;}
+function boatColour(B,i){const c=BOATC[i];B.hull=c.hull;B.tint=c.tint;B.ui=c.ui;B.tex=c.tex;B.ci=i;}
+// buc d'un altre color: la mateixa textura del buc vermell repintada (img/buc_groc.jpg; les baranes de fusta es mantenen)
+const BUCM={};function bucMat(orig,k){const id=k+orig.uuid;if(!BUCM[id]){const im=IMGS[k];if(!im||!im.ok)return null;const m=orig.clone(),t=new T3.Texture(im);t.flipY=false;t.colorSpace=T3.SRGBColorSpace;
+ if(orig.map){t.wrapS=orig.map.wrapS;t.wrapT=orig.map.wrapT;t.channel=orig.map.channel;t.repeat.copy(orig.map.repeat);t.offset.copy(orig.map.offset);}t.anisotropy=4;t.needsUpdate=true;m.map=t;BUCM[id]=m;}return BUCM[id]}
 function mkBoat(def,x){const B={x:(x-640)/100,D:def.D/100,need:Object.assign({},def.items),got:{},cab:!!def.cab,label:'',hull:'#b8322e',lean:0,roll:0,pitch:0,y:0,sx:0,body:null,grp:null};
  if(def.gran)B.need[def.gran]=1;for(const k in B.need)B.got[k]=0;return B}
 function buildBoat(B){const D2=B.D/2;B.body=world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(B.x,0,0));
@@ -4281,7 +4284,7 @@ function buildBoat(B){const D2=B.D/2;B.body=world.createRigidBody(R.RigidBodyDes
  const g=new T3.Group();const M=(c,r=0.8)=>new T3.MeshStandardMaterial({color:c,roughness:r});
  const BM=MOD.barca_carrega;if(BM){const o=BM.scene.clone(true),e=(B.D-5)/2,n=k=>o.getObjectByName(k);
   if(n('popa'))n('popa').position.x=-2.025-e;if(n('proa'))n('proa').position.x=2.025+e;if(n('mig'))n('mig').scale.x=Math.max(0.2,(B.D/2-0.95)/1.55);if(n('cabina')){n('cabina').visible=B.cab;n('cabina').position.x=0;}
-  if(B.hull!=='#b8322e'&&BM.turq)o.traverse(m=>{if(m.isMesh&&m.material&&m.material.name==='buc_vermell')m.material=BM.turq});
+  if(B.tex)o.traverse(m=>{if(m.isMesh&&m.material&&m.material.name==='buc_vermell'){const bm=bucMat(m.material,B.tex);if(bm)m.material=bm;}});
   // dues barques: la coberta i l'interior (fusta, no la cabina) agafen el tint del color de la barca
   if(B.tint){const cab=n('cabina'),tm=new Map();o.traverse(m=>{if(!m.isMesh||!m.material||m.material.name!=='barca_carrega_fusta')return;for(let q=m;q;q=q.parent)if(q===cab)return;
    if(!tm.has(m.material)){const c=m.material.clone();c.color.set(B.tint);paintWood(c);tm.set(m.material,c);}m.material=tm.get(m.material);});}
@@ -4365,7 +4368,8 @@ function spawn(){let item;
  const p=mkPiece(item);p.fell=item.fell||0;G.cur=p;worldG.add(p.mesh);G.rl=L0;G.th=0;G.om=0;
  const gmat=new T3.MeshBasicMaterial({color:0x6ee682,transparent:true,opacity:0.55,depthWrite:false});let gm;
  if(p.model&&!p.mixer){gm=new T3.Group();const o=p.model.clone(true);o.traverse(m=>{if(m.isMesh){m.material=gmat;m.castShadow=false;m.receiveShadow=false;}});gm.add(o);gm.material=gmat;}else gm=new T3.Mesh(p.geo,gmat);
- worldG.add(gm);G.ghostMesh=gm;
+ // l'ombra es dibuixa després de l'aigua (transparent): si no, l'aigua del fons la tapava per sobre de la borda i semblava tallada
+ gm.renderOrder=20;gm.traverse(m=>{m.renderOrder=20});worldG.add(gm);G.ghostMesh=gm;
  G.phase='aim';G.phT=0;G.dropP=0;G.glideTo=null;G.cand=candidates();
  // si no hi ha cap lloc bo, o la mateixa peça ja ha caigut dues vegades, els mariners ajuden: s'enganxarà on es deixi
  if((!G.cand.length||p.fell>=2)&&!G.glue){G.glue=1;G.cand=candidates();if(!G.cand.length){G.noLim=p.id;G.cand=candidates();}mood('point',['ramiro','lian']);G.banner={t:0,a:'Els mariners t\'ajuden',b:'Aquesta peça s\'enganxarà on la deixis'};}
@@ -4726,7 +4730,7 @@ function hud(){const L=G.L,PX=70,RX=1205;
   ctx.strokeStyle='#ffd43b';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(RX-12,488);ctx.lineTo(RX-12,516);ctx.moveTo(RX+12,488);ctx.lineTo(RX+12,516);ctx.stroke();
   ctx.fillStyle=Math.abs(l2)<0.2?'#8af0a0':'#ffd28a';ctx.beginPath();ctx.arc(RX+l2*50,502,9,0,TAU);ctx.fill();fitTxt('nivell',RX,530,13,126,'#ffe0b0');}
  else fitTxt('nivell',RX,492,13,126,'#ffe0b0');
- let py=558;if(G.oil>0){fitTxt(F('Mar d\'oli {n} s',{n:Math.ceil(G.oil)}),RX,py,14,126,'#ffd43b');py+=17;}if(G.glue>0){fitTxt(F('Cola: {n}',{n:G.glue}),RX,py,14,126,'#ffd43b');py+=17;}if(G.gull){fitTxt('Gavina a punt',RX,py,14,126,'#ffd43b');const im=IMGS.gavina;if(im&&im.ok){const w=84,h=w*im.naturalHeight/im.naturalWidth;ctx.drawImage(im,RX-w/2,py+16+Math.sin(G.t*2.4)*3,w,h);}}
+ let py=558;if(G.oil>0){fitTxt(F('Mar d\'oli {n} s',{n:Math.ceil(G.oil)}),RX,py,14,126,'#ffd43b');py+=17;}if(G.glue>0){fitTxt(F('Cola: {n}',{n:G.glue}),RX,py,14,126,'#ffd43b');py+=17;}if(G.gull){fitTxt('Gavina a punt',RX,py,14,126,'#ffd43b');drawGull(RX,py+44,84,false);}
  portrait(RX,642);}
 // ---------- Vent: ràfegues en cintes corbes que s'aprimen (algunes acaben en rínxol), pètals i fulles que volen i
 // arrugues a l'aigua. Tot suau i translúcid, sense flaixos, perquè no destorbi la mirada.
@@ -4864,6 +4868,35 @@ function drawOpt(){bg('mapa',0.74);
   langs:[['ca'],['es'],['eu'],['gl'],['en'],['fr']],setLang:c=>{LNG=c;LS.set('lang',c);if(TUT)TUT.load()},
   changed:()=>{saveSet();applyVol()},done:()=>{screen=optFrom}});}
 // ---------- Encàrrec: què s'ha de carregar a cada barca, abans de començar
+// ---------- Clips animats (img/veins.mp4, img/gavina.mp4): vídeo «apilat», a dalt el color i a baix la transparència en grisos.
+// Es retallen del verd fotograma a fotograma abans de publicar (estiba/clips/retalla.py: croma + silueta, sense vora verda).
+// Si el vídeo no es pot reproduir (estalvi d'energia, navegador antic), es dibuixa la imatge fixa.
+const CLIP={};
+function clipGet(k){let c=CLIP[k];
+ if(!c){const v=document.createElement('video');c=CLIP[k]={v,cv:document.createElement('canvas'),t:-1,ok:false,tryAt:-9,n:0,used:0};
+  v.muted=true;v.defaultMuted=true;v.loop=true;v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('muted','');v.preload='auto';v.src='img/'+k+'.mp4';
+  v.addEventListener('playing',()=>{c.ok=true});v.addEventListener('error',()=>{c.n=99});}
+ c.used=now;const v=c.v;if(v.paused&&c.n<6&&now-c.tryAt>2){c.tryAt=now;c.n++;const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{});}
+ if(!c.ok||v.readyState<2||!v.videoWidth)return null;
+ if(v.currentTime!==c.t||!c.out){c.t=v.currentTime;const w=v.videoWidth,h=v.videoHeight>>1;
+  if(!c.out||c.w!==w||c.h!==h){c.cv.width=w;c.cv.height=h*2;c.x=c.cv.getContext('2d',{willReadFrequently:true});c.out=document.createElement('canvas');c.out.width=w;c.out.height=h;c.ox=c.out.getContext('2d');c.o=c.ox.createImageData(w,h);c.w=w;c.h=h;}
+  c.x.drawImage(v,0,0);const p=c.x.getImageData(0,0,w,h*2).data,q=c.o.data,n=w*h*4;
+  for(let i=0;i<n;i+=4){let a=p[n+i+1];a=a<12?0:a>243?255:(a-12)*1.104;q[i]=p[i];q[i+1]=p[i+1];q[i+2]=p[i+2];q[i+3]=a;}
+  c.ox.putImageData(c.o,0,0);
+  if(!c.box){let x0=w,x1=0,y0=h,y1=0;for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2)if(q[(y*w+x)*4+3]>128){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}if(x1>x0)c.box=[x0,y0,x1,y1];}
+  if(k==='veins')c.seam=seamOf(q,w,h);}
+ return c.box?c:null;}
+// costura entre els dos grups de veïns: el camí de dalt a baix que travessa menys figura (es recalcula a cada fotograma)
+function seamOf(q,w,h){const a0=Math.round(w*0.4),bw=Math.round(w*0.18);let D=new Float32Array(bw);const P=new Int8Array(bw*h);
+ for(let x=0;x<bw;x++)D[x]=q[(a0+x)*4+3];
+ for(let y=1;y<h;y++){const N=new Float32Array(bw);for(let x=0;x<bw;x++){let b=D[x],o=0;if(x>0&&D[x-1]<b){b=D[x-1];o=-1}if(x<bw-1&&D[x+1]<b){b=D[x+1];o=1}N[x]=b+q[(y*w+a0+x)*4+3]+Math.abs(x-bw/2)*0.02;P[y*bw+x]=o}D=N}
+ let bx=0;for(let x=1;x<bw;x++)if(D[x]<D[bx])bx=x;const sm=new Int16Array(h);for(let y=h-1;y>=0;y--){sm[y]=a0+bx;if(y>0)bx+=P[y*bw+bx]}return sm}
+function clipIdle(){for(const k in CLIP){const c=CLIP[k];if(!c.v.paused&&now-c.used>0.6)c.v.pause();}}
+// la gavina (clip o imatge fixa), centrada a cx,cy i amb l'amplada w de les ales; flip = mira a l'esquerra
+function drawGull(cx,cy,w,flip){ctx.save();ctx.translate(cx,cy);if(flip)ctx.scale(-1,1);const c=clipGet('gavina');
+ if(c){const[x0,y0,x1,y1]=c.box,s=w/(x1-x0);ctx.drawImage(c.out,-(x0+x1)/2*s,-(y0+y1)/2*s,c.w*s,c.h*s);}
+ else{const im=IMGS.gavina;if(im&&im.ok){const h=w*im.naturalHeight/im.naturalWidth;ctx.drawImage(im,-w/2,-h/2,w,h);}}
+ ctx.restore();}
 // ---------- La gavina: baixa a l'aigua, agafa la peça que ha caigut i la porta a la cua («Després»)
 function drawGullFx(){const f=G.gullFx;if(!f)return;const T=2.6,u=(G.t-f.t0)/T;if(u>=1){G.gullFx=null;return}const im=IMGS.gavina;
  const ez=k=>k<0.5?2*k*k:1-(-2*k+2)**2/2;let x,y,carry=false,tilt=0;
@@ -4873,9 +4906,13 @@ function drawGullFx(){const f=G.gullFx;if(!f)return;const T=2.6,u=(G.t-f.t0)/T;i
  if(carry&&f.p&&f.p.mesh){f.p.mesh.visible=false;f.p=null;}
  const a=clamp(Math.min(u/0.06,(1-u)/0.1),0,1),sc=u>0.85?1-0.4*(u-0.85)/0.15:1,w=160*sc,h=im&&im.ok?w*im.naturalHeight/im.naturalWidth:w*0.7;
  ctx.save();ctx.globalAlpha=a;if(carry)drawThumb(f.type,f.gold,x+w*0.03,y+h*0.42+18*sc,62*sc);
- ctx.translate(x,y+Math.sin(G.t*9)*3);ctx.rotate(tilt);ctx.scale(-1,1);if(im&&im.ok)ctx.drawImage(im,-w/2,-h/2,w,h);ctx.restore();}
+ ctx.translate(x,y);ctx.rotate(tilt);drawGull(0,0,w,true);ctx.restore();}
 // veïns del moll celebrant (pantalla de resultats quan surt bé): tres a cada costat, amb un balanceig suau
-function drawVeins(){const t=now;for(const[k,x,ph]of[['veins_e',6,0],['veins_d',W-6,1.7]]){const im=IMGS[k];if(!im||!im.ok)continue;const h=360,w=h*im.naturalWidth/im.naturalHeight,b=Math.abs(Math.sin(t*2.6+ph))*7;
+function drawVeins(){const c=clipGet('veins');
+ if(c&&c.seam){const[x0,y0,x1,y1]=c.box,s=320/(y1-y0),dy=H-4-y1*s,sm=c.seam,h=c.h,fw=c.w*s;
+  for(const[dx,ex]of[[6-x0*s,0],[W-6-x1*s,fw]]){ctx.save();ctx.beginPath();ctx.moveTo(dx+ex,dy);for(let y=0;y<h;y+=3)ctx.lineTo(dx+sm[y]*s,dy+y*s);ctx.lineTo(dx+sm[h-1]*s,dy+h*s);ctx.lineTo(dx+ex,dy+h*s);ctx.closePath();ctx.clip();ctx.drawImage(c.out,dx,dy,fw,h*s);ctx.restore();}
+  return}
+ const t=now;for(const[k,x,ph]of[['veins_e',6,0],['veins_d',W-6,1.7]]){const im=IMGS[k];if(!im||!im.ok)continue;const h=360,w=h*im.naturalWidth/im.naturalHeight,b=Math.abs(Math.sin(t*2.6+ph))*7;
   ctx.drawImage(im,k==='veins_e'?x:x-w,H-h-b+4,w,h);}}
 function drawBrief(){const L=G.L,two=G.boats.length>1;drawPlay();Dw.begin();ctx.fillStyle='rgba(44,24,28,.6)';ctx.fillRect(0,0,W,H);
  const lines=[];if(G.endless)lines.push(['Carrega barques fins que et caiguin tres peces','#3a2440']);
@@ -4893,7 +4930,7 @@ function drawBrief(){const L=G.L,two=G.boats.length>1;drawPlay();Dw.begin();ctx.
  if(G.endless){drawBoatIcon(640,y+50,190,{hull:'#b8322e',tint:'#d9a873'});y+=124;}
  else{fitTxt('Avui carreguem:',640,y,22,600,'#6a4a3a');y+=22;
   for(const B of G.boats){const ks=Object.keys(B.need),fx=270,fw=740;
-   ctx.fillStyle=two?B.hull+'2e':'rgba(122,74,48,.08)';ctx.beginPath();ctx.roundRect(fx,y,fw,rh,18);ctx.fill();ctx.lineWidth=two?5:2;ctx.strokeStyle=two?B.ui:'#c8a070';ctx.stroke();
+   ctx.fillStyle=two?B.hull+'2e':'rgba(122,74,48,.08)';ctx.beginPath();ctx.roundRect(fx,y,fw,rh,18);ctx.fill();ctx.lineWidth=two?5:2;ctx.strokeStyle=two?B.hull:'#c8a070';ctx.stroke();
    drawBoatIcon(fx+84,y+rh/2+4,128,two?B:{hull:'#b8322e',tint:'#d9a873',cab:B.cab});
    const sw=Math.min(128,(fw-180)/ks.length),ts=ks.length>3?58:70,tz=ks.length>3?24:28;let sx=fx+170+sw/2;
    for(const k of ks){const gr=PT[k].gran;drawThumb(k,false,sx-ts*0.32,y+rh/2,gr?ts+10:ts);
@@ -4947,11 +4984,11 @@ function frame(t){const raw=(t-last)/1000;let dt=Math.min(window.__DT||0.05,raw)
  Dw.begin();
  if(screen==='play'){if(TUTM&&TUT)TUT.update(dt,rp);const steps=Math.max(1,Math.ceil(dt/0.05));for(let i=0;i<steps&&screen==='play';i++)update(dt/steps);if(screen==='play')drawPlay();else Dw.begin();}
  if(screen==='load')drawLoad();else if(screen==='map')drawMap();else if(screen==='log')drawLog();else if(screen==='opt')drawOpt();else if(screen==='pause')drawPause();else if(screen==='brief')drawBrief();else if(screen==='res')drawRes();
- Dw.update(dt,now);musFrame(dt);
+ Dw.update(dt,now);musFrame(dt);clipIdle();
  if(TUTM&&TUT&&screen==='play'){TUT.drawGhost(ctx,gz.x,gz.y,G&&G.phase==='aim'?Math.min(1,G.dropP):0,now);TUT.draw(ctx,rp);if(rp.seen){ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(rp.x,rp.y,10,0,TAU);ctx.stroke();}}
  else if((gz.seen||AUTO)&&S.cursor!==0&&screen!=='load'){const cr=S.cursor===2?24:14;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=S.cursor===2?4:3;ctx.beginPath();ctx.arc(gz.x,gz.y,cr,0,TAU);ctx.stroke();ctx.strokeStyle='rgba(58,36,40,.6)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(gz.x,gz.y,cr+3,0,TAU);ctx.stroke();}
  ctx.restore();requestAnimationFrame(frame);}
-window.__E={gz,get G(){return G},get screen(){return screen},get TUT(){return TUT},get TUTM(){return TUTM},get LNG(){return LNG},get MCUR(){return MCUR&&MCUR.k},get MLV(){return MCUR&&MCUR.lv},get LDP(){return LDP},get THUMB(){return THUMB},get MOD(){return MOD},S,PROG,LEVELS,startLevel,startSea,finish,tutStart,Dw,
+window.__E={gz,CLIP,get G(){return G},get screen(){return screen},get TUT(){return TUT},get TUTM(){return TUTM},get LNG(){return LNG},get MCUR(){return MCUR&&MCUR.k},get MLV(){return MCUR&&MCUR.lv},get LDP(){return LDP},get THUMB(){return THUMB},get MOD(){return MOD},S,PROG,LEVELS,startLevel,startSea,finish,tutStart,Dw,
  // proves: avança el joc sense dibuixar (la física és la mateixa)
  sim(sec){let n=0;if(screen==='brief')screen='play';for(let i=0;i<Math.round(sec/0.05)&&screen==='play';i++){update(0.05);now+=0.05;n++;if(G.phase==='choice'){if(Q.get('pick')==='1')G.choicePick={type:'extra',extra:true};G.phase='spawn'}}return n}};
 
