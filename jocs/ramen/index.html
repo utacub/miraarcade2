@@ -220,7 +220,7 @@ window.MA2Opts = (function () {
 </script>
 <script>
 (()=>{
-const VERSION='1.3.1';
+const VERSION='1.3.2';
 const W=1280,H=720,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -539,11 +539,11 @@ const NF=[.63,1.07,1.71,2.63],NA=[.46,.30,.16,.08];
 function nz(t,s){let v=0;for(let j=0;j<4;j++)v+=Math.sin(t*NF[j]+s*(j*1.9+1.618)+j*j*.7)*NA[j];return v}
 // el bol d'en Rafa (Marc, 01-12): damunt la barra davant seu mentre prepara la comanda, amb el brou i les porcions; en acabar l'agafa i el serveix
 function rafaOrd(){return typeof G!=='undefined'&&G&&G.act&&!G.done&&G.bowl&&G.bowl.st!=='serve'}
-function rafaBolBase(){const T=RF.T,ry=RF.root.rotation.y,f=new T.Vector3(Math.sin(ry),0,Math.cos(ry)),sd=new T.Vector3(Math.cos(ry),0,-Math.sin(ry));
- const p=new T.Vector3().addScaledVector(f,RF.BD).addScaledVector(sd,RF.BX);RF.root.updateMatrixWorld(true);
- const h=RF.ch*.92,ty=1-2*((RF.barY-(474-h))/h);let lo=-1,hi=3;
- for(let i=0;i<40;i++){const m=(lo+hi)/2;p.y=m;const q=p.clone().project(RF.cam);if(q.y<ty)lo=m;else hi=m}
- p.y=(lo+hi)/2;const q=p.clone().project(RF.cam);RF.baseSX=q.x*.5*RF.cw*.92;RF.plane=new T.Plane(f.clone(),-RF.CLIP);p.y-=RF.bolMin;return p}
+function rafaBolBase(){const T=RF.T,ry=RF.root.rotation.y,f=new T.Vector3(Math.sin(ry),0,Math.cos(ry));
+ // posició fixa, la mateixa del clip «servir» de Blender (x -0,04, y -0,42, z 0,945 → three: -0,04, 0,945, 0,42); no depèn de si ja s'ha dibuixat cap fotograma
+ RF.cam.updateMatrixWorld(true);RF.root.updateMatrixWorld(true);
+ const p=RF.root.localToWorld(new T.Vector3(-.04,.945,.42));const q=p.clone().project(RF.cam);
+ RF.baseSX=q.x*.5*RF.cw*.92;RF.barY=474-RF.ch*.92*(1+q.y)/2;RF.plane=new T.Plane(f.clone(),-RF.CLIP);p.y-=RF.bolMin;return p}
 function rafaBolItems(items){const b=RF.bol;
  while(RF.pc.length>items.length){const o=RF.pc.pop();o.m.parent&&o.m.parent.remove(o.m)}
  items.forEach((ix,k)=>{let o=RF.pc[k];if(o&&o.ix===ix)return;if(o){o.m.parent&&o.m.parent.remove(o.m);RF.pc[k]=null}
