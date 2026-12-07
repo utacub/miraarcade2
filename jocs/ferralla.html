@@ -3966,7 +3966,7 @@ window.MA2Opts = (function () {
 </script>
 <script>
 (()=>{
-const VERSION='0.9.3',VDATE='29-11-2026';
+const VERSION='0.9.4',VDATE='08-12-2026';
 const W=1280,H=720,T=window.THREE;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');let glc=document.getElementById('gl');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const AUTOERR=Q.get('err')==='1';
@@ -4007,7 +4007,8 @@ let AC=null,BUF={},MG=null,FX=null,musWant=null,musNow=null,musTr={},musEpoch=0;
 const MUSL={fv_cursa:[0.5,0.5+60.3719],fv_capes:[0.5,0.5+27.6923],fv_gran_cursa:[0.5,0.5+42.7247]};
 // cursa en capes (0.9): quatre pistes sincronitzades de la mateixa cançó; cada peça acoblada n'afegeix una i el tram final sona sencera
 const CPK=['fv_cp_0','fv_cp_1','fv_cp_2','fv_cp_3'],CPG=[1,1.1,1.7,1.6];
-function cpN(){if(!G||!G.track||!G.track.obs.length||G.tut)return 4;const tot=G.track.obs.length,p=G.oi+((G.state==='pass'||G.state==='passA')?1:0);return p>=tot?4:1+Math.min(2,Math.ceil(2*p/Math.max(1,tot-1)))}
+function cpN(){return 4;// música sencera des del principi (Marc, 08-12-2026)
+ if(!G||!G.track||!G.track.obs.length||G.tut)return 4;const tot=G.track.obs.length,p=G.oi+((G.state==='pass'||G.state==='passA')?1:0);return p>=tot?4:1+Math.min(2,Math.ceil(2*p/Math.max(1,tot-1)))}
 const MUSPH={fv_cursa:0,fv_gran_cursa:0};// fase de pulsació perquè cursa i ratxa encaixin
 const GAIN={fv_iman_baixa:0.55,fv_iman_on:0.6,fv_acobla:0.9,fv_lent:0.6,fv_helix:0.7,fv_molla:0.8,fv_potes:0.7,fv_ventosa:0.8,fv_rodes:0.7,fv_ganxo:0.7,fv_trepant:0.8,fv_paraigua:0.7,fv_caiguda:0.8,fv_cargol:0.45,fv_ratxa:0.6,fv_avanca:0.5,fv_banya:0.6,fv_premsa:0.7,fv_grua:0.7,fv_tempesta:0.7,fv_foto:0.8,fv_estrella:0.8,fv_rodar:0.35,fv_turbo:0.85,fv_sortida:0.7,fv_arribada:0.9};
 // dins la closca es fa servir el seu AudioContext (ja desbloquejat pel primer clic); sol, un de propi

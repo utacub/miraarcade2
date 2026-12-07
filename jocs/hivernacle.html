@@ -3927,7 +3927,7 @@ window.MA2Opts = (function () {
 <canvas id="c" aria-label="Hivernacle elèctric"></canvas>
 <script>
 (()=>{
-const VERSION='0.8';
+const VERSION='0.8.1';
 const W=1280,H=720,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d'),gl=document.getElementById('g');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const NOR=Q.get('nor')==='1';
@@ -3995,20 +3995,21 @@ function getBuf(k){if(BUF[k])return Promise.resolve(BUF[k]);if(BUFP[k])return BU
 function tone(type,f,t,a,d,g,out,lp){const o=AC.createOscillator(),e=AC.createGain();o.type=type;o.frequency.value=f;e.gain.setValueAtTime(0.0001,t);e.gain.linearRampToValueAtTime(g,t+a);e.gain.exponentialRampToValueAtTime(0.0001,t+a+d);
  if(lp){const fl=AC.createBiquadFilter();fl.type='lowpass';fl.frequency.value=lp;o.connect(fl).connect(e)}else o.connect(e);e.connect(out);o.start(t);o.stop(t+a+d+0.05);}
 function noise(t,d,g,freq,out){const s=AC.createBufferSource();s.buffer=NZ;const bp=AC.createBiquadFilter();bp.type='bandpass';bp.frequency.value=freq;bp.Q.value=1;const e=AC.createGain();e.gain.setValueAtTime(g,t);e.gain.exponentialRampToValueAtTime(0.0001,t+d);s.connect(bp).connect(e).connect(out);s.start(t,Math.random()*0.5);s.stop(t+d+0.02);}
-// Música: harmonia sempre (filtre que s'obre); baix, bateria (+veu a la sala 3) i percussió entren amb cada planta florida
+// Música: al mapa, només l'harmonia filtrada; a la partida, totes les pistes des del principi (0.8.1; abans entraven amb cada planta florida)
 const LOOPS={1:40.1254,2:39.3846,3:38.2851,4:37.5367,5:37.1373},PRE=0.25;
 const LAYN=['harmonia','baix','bateria','percussio','veu'];
 const MUS={s:null,want:null,src:[],g:{},lp:null,on:false,tok:0};
 function musLayers(s){return LAYN.filter(n=>n!=='veu'||s===3)}
 function musStart(s0,mapMode){const s=(s0==null?1:s0);MUS.want=s;if(!AC)return;const tok=++MUS.tok;musKill(0.4);MUS.on=true;MUS.s=s;MUS.map=!!mapMode;
  const names=musLayers(s);Promise.all(names.map(n=>getBuf('so64/m'+s+'_'+n))).then(bs=>{if(tok!==MUS.tok||!MUS.on)return;
-  const lp=AC.createBiquadFilter();lp.type='lowpass';lp.Q.value=0.5;lp.frequency.value=mapMode?600:750;lp.connect(MUSBUS);MUS.lp=lp;MUS.g={};MUS.src=[];
+  const lp=AC.createBiquadFilter();lp.type='lowpass';lp.Q.value=0.5;lp.frequency.value=mapMode?600:16000;lp.connect(MUSBUS);MUS.lp=lp;MUS.g={};MUS.src=[];
   const t0=AC.currentTime+0.06,L=LOOPS[s];
   names.forEach((n,i)=>{const b=bs[i];if(!b)return;const g=AC.createGain();g.gain.value=0.0001;g.connect(n==='harmonia'?lp:MUSBUS);
    const src=AC.createBufferSource();src.buffer=b;src.loop=true;src.loopStart=PRE;src.loopEnd=PRE+L;src.connect(g);src.start(t0,PRE);MUS.src.push(src);MUS.g[n]=g;});
-  musSet('harmonia',mapMode?0.6:1,mapMode?3:1.2);});}
+  musSet('harmonia',mapMode?0.6:1,mapMode?3:1.2);if(!mapMode)musBloom(1,1);});}
 function musSet(n,v,tc=0.6){const g=MUS.g[n];if(!g||!AC)return;g.gain.cancelScheduledValues(AC.currentTime);g.gain.setTargetAtTime(Math.max(0.0001,v),AC.currentTime,tc/3);}
-function musBloom(k,n){if(!MUS.on||!AC)return;const ord=['baix','bateria','percussio'];
+function musBloom(k,n){if(!MUS.on||!AC||MUS.map)return;k=n=1;// música sencera des del principi (Marc, 08-12-2026)
+ const ord=['baix','bateria','percussio'];
  if(k>=n){ord.forEach(x=>musSet(x,x==='percussio'?0.8:1,0.8));musSet('veu',1,0.8);}else{const x=ord[Math.min(k,3)-1];if(x)musSet(x,x==='percussio'?0.8:1,0.8);if(x==='bateria')musSet('veu',1,0.8);}
  if(MUS.lp){const f=k>=n?16000:750*Math.pow(16000/750,k/n*0.8);MUS.lp.frequency.cancelScheduledValues(AC.currentTime);MUS.lp.frequency.setTargetAtTime(f,AC.currentTime,0.6);}}
 function musKill(fade){const now=AC?AC.currentTime:0;for(const n in MUS.g){const g=MUS.g[n];try{g.gain.cancelScheduledValues(now);g.gain.setTargetAtTime(0.0001,now,fade/3)}catch(e){}}
