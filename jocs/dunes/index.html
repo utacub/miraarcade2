@@ -4194,7 +4194,7 @@ E3D.thumbsStep=n=>{const J=thJob;if(!E3D.ok||!J||J.done)return;const h=HS[J.id];
 (()=>{
 'use strict';
 // Dunes al capvespre · Mira Arcade 2 · UTAC. Codi GPL-3.0-or-later.
-const VERSION='1.1.0';
+const VERSION='1.1.1';
 const W=1280,H=720,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -4716,7 +4716,7 @@ function figure(s){ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.ang||0);const 
  ctx.fillStyle='#fff6e6';ctx.strokeStyle='#4a1d0c';ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(-52,-6,104,10,5);ctx.fill();ctx.stroke();
  ctx.fillStyle=RIDER[s.k].col;ctx.beginPath();ctx.roundRect(-18,air?-110:-128,36,air?100:120,16);ctx.fill();ctx.fillStyle='#b07850';ctx.beginPath();ctx.arc(0,air?-122:-142,17,0,TAU);ctx.fill();ctx.restore();}
 
-// ---------- Targetes de tria (llocs fixos per truc) i miniatures 3D dels trucs
+// ---------- Targetes de tria (fixes a dalt) i miniatures 3D dels trucs
 function trickThumb(tid,x,y,sz){const E=window.E3D,c=E&&E.ok?E.thumbs(ME()):null;
  if(c){const row=E.TRK.indexOf(tid),f=Math.floor(now*9+x*0.013)%(E.NF+6),fr=Math.min(E.NF-1,f);ctx.drawImage(c,fr*E.TS,row*E.TS,E.TS,E.TS,x-sz/2,y-sz/2,sz,sz);return;}
  if(IOK(TRUCS)){const k=TORD.indexOf(tid),c3=TRUCS.naturalWidth/3;ctx.drawImage(TRUCS,(k%3)*c3,Math.floor(k/3)*c3,c3,c3,x-sz/2,y-sz/2,sz,sz);}}
@@ -4729,10 +4729,6 @@ function trickCard(id,x,y,n,tid,go){const w=212,h=172,t=Dw.add({id,x,y,w,h,kind:
  txt(l1,54,l2?-46:-30,21,'#4a1d0c','center','A',100);if(l2)txt(l2,54,-22,19,'#4a1d0c','center','A',100);
  for(let k=0;k<n;k++)sol(54+(k-(n-1)/2)*31,30,34,true,now*0.4+k);
  ctx.restore();return t;}
-// posicions fixes (Marc, 07-12): cada truc surt sempre al mateix lloc; 1 ☀ a dalt a l'esquerra, 2 ☀ a dalt a la dreta, 3 ☀ a baix a la dreta.
-// Com que cada duna en mostra un de cada valor, mai no n'hi ha més de tres alhora. L'acció especial (aterrar, estel de vent) va a baix a l'esquerra.
-const SLOT={1:[[122,92],[352,92],[122,264]],2:[[928,92],[1158,92],[1158,264]],3:[[750,496],[962,496],[1170,496]]},ACT=[122,522];
-function slotOf(n,id){const i=TRICKS[n].findIndex(t=>t.id===id);return SLOT[n][i<0?0:i];}
 // sols del salt, sota la sorra i una mica per davant del rider (Marc, 07-12): a terra, els del salt següent; a l'aire, els del salt en curs
 function drawSuns(){const me=G.me,A=me.st==='air'?me.air:null,rp=A?null:rampFor(me);if(!A&&!rp)return;
  const c=G.cards,X=505,w=200,h=112,y0=clamp(sy(groundY(G.cam.x+X))+26,478,G.L.tut?478:528);
@@ -4749,16 +4745,16 @@ function drawChoices(){const c=G.cards,rp=c?c.rp:null;
    cardBox(x,fy,300,160,id);spr('p_indicador',-104,62,0.3);
    txt(l,40,-36,26,'#4a1d0c','center','A',170);txt(sub,40,0,19,'#7a3a1c',undefined,undefined,170);for(let k=0;k<ns;k++)sol(40+(k-(ns-1)/2)*32,42,32,true,now*0.4+k);ctx.restore();});
   if(!S.timed&&G.wait)otxt('Tria el camí',640,262,24,'#fff6e6');return;}
- if(c&&!c.chosen){const list=c.air?c.list:c.list.map(n=>({n,id:rp.tricks[n]}));
-  const pre=c.air?'at'+G.me.air.picks.length+'_':'tr';list.forEach(q=>{const [x,y]=slotOf(q.n,q.id);trickCard(pre+q.n,x,y,q.n,q.id,()=>chooseTrick(q.n,q.id));});
-  if(c.air){const id='land',[x,y]=ACT,w=212,h=160;Dw.add({id,x,y,w,h,kind:'land',go:chooseLand});cardBox(x,y,w,h,id,0.95);
-   ctx.strokeStyle='#4a1d0c';ctx.lineWidth=5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(0,-56);ctx.lineTo(0,-12);ctx.moveTo(-16,-28);ctx.lineTo(0,-10);ctx.lineTo(16,-28);ctx.stroke();
-   txt('Aterrar',0,26,26,'#4a1d0c','center','A',180);txt('sense més trucs',0,54,15,'#7a3a1c',undefined,undefined,180);ctx.restore();}
+ if(c&&!c.chosen){const list=c.air?c.list:c.list.map(n=>({n,id:rp.tricks[n]})),xs=list.length===2?[515,765]:[395,640,885];
+  const pre=c.air?'at'+G.me.air.picks.length+'_':'tr';list.forEach((q,i)=>trickCard(pre+q.n,xs[i],150,q.n,q.id,()=>chooseTrick(q.n,q.id)));
+  if(c.air){const id='land',x=1112,y=150;Dw.add({id,x,y,w:180,h:150,kind:'land',go:chooseLand});cardBox(x,y,180,150,id,0.95);
+   ctx.strokeStyle='#4a1d0c';ctx.lineWidth=5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(0,-52);ctx.lineTo(0,-8);ctx.moveTo(-16,-24);ctx.lineTo(0,-6);ctx.lineTo(16,-24);ctx.stroke();
+   txt('Aterrar',0,28,24,'#4a1d0c','center','A',160);txt('sense més trucs',0,54,14,'#7a3a1c',undefined,undefined,160);ctx.restore();}
   if(!S.timed&&G.wait)otxt(c.air?'Un altre truc o aterrar?':'Mira un truc',640,264,24,'#fff6e6');}
- if(c&&!c.air&&c.kite&&!G.kiteOn){const id='kite',[x,y]=ACT,f=Dw.focus===id,p=Dw.p(id);Dw.add({id,x,y,r:96,kind:'kite',go:chooseKite});
+ if(c&&!c.air&&c.kite&&!G.kiteOn){const id='kite',x=1110,y=172,f=Dw.focus===id,p=Dw.p(id);Dw.add({id,x,y,r:96,kind:'kite',go:chooseKite});
   ctx.fillStyle=f?'rgba(255,246,230,.6)':'rgba(255,246,230,.32)';ctx.beginPath();ctx.arc(x,y,96,0,TAU);ctx.fill();ring(x,y,96,p,'#2fb8b0');
   spr('estel_'+(rp.est||0),x,y-14+Math.sin(now*2)*5,0.62,0.5,0.5,Math.sin(now*1.6)*0.1);otxt('+1 ☀',x,y+70,24,'#fff6e6','A');}
- if(G.gold){const id='gold',x=640,y=210,f=Dw.focus===id,p=Dw.p(id);Dw.add({id,x,y,r:100,kind:'gold',go:takeGold});
+ if(G.gold){const id='gold',x=1080,y=300,f=Dw.focus===id,p=Dw.p(id);Dw.add({id,x,y,r:100,kind:'gold',go:takeGold});
   const gl=ctx.createRadialGradient(x,y,10,x,y,120);gl.addColorStop(0,`rgba(255,226,120,${f?0.75:0.5})`);gl.addColorStop(1,'rgba(255,210,90,0)');ctx.fillStyle=gl;ctx.beginPath();ctx.arc(x,y,120,0,TAU);ctx.fill();
   spr('p_daurada',x,y+Math.sin(now*3)*5,0.48,0.5,0.5,-0.2+Math.sin(now*1.4)*0.06);ring(x,y,100,p,'#ffe066');otxt('Taula daurada',x,y+92,21,'#ffe066','A');}}
 // ruleta de la taula daurada: la roda gira i s'atura al premi
