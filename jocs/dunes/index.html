@@ -4194,7 +4194,7 @@ E3D.thumbsStep=n=>{const J=thJob;if(!E3D.ok||!J||J.done)return;const h=HS[J.id];
 (()=>{
 'use strict';
 // Dunes al capvespre · Mira Arcade 2 · UTAC. Codi GPL-3.0-or-later.
-const VERSION='1.1.2';
+const VERSION='1.1.3';
 const W=1280,H=720,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -4250,7 +4250,7 @@ function audio(){if(!AC){try{AC=(pMA2()&&pMA2().ac)?pMA2().ac():new (window.Audi
 function applyVol(){if(!AC)return;MUSBUS.gain.value=S.mus*(TUTM&&TUT&&TUT.active?0.25:1)*1.1;SFXBUS.gain.value=S.sfx*1.1;}
 // música de reserva mentre no hi ha les peces: blues del desert a 112 bpm en 4 capes (baix i tambor, guitarra rítmica, palmes, solista)
 const BPM=112,BEAT=60/BPM,BAR=BEAT*4,mtof=m=>440*Math.pow(2,(m-69)/12);
-const LAY=[];let NZ=null,LAYN=1;
+const LAY=[];let NZ=null,LAYN=4;
 function initLayers(){for(let i=0;i<4;i++){const g=AC.createGain();g.gain.value=0;g.connect(MUSBUS);LAY.push({g,target:0});}
  const n=AC.sampleRate,b=AC.createBuffer(1,n,n),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=Math.random()*2-1;NZ=b;}
 function tone(type,f,t,a,d,g,out,lp){const o=AC.createOscillator(),e=AC.createGain();o.type=type;o.frequency.value=f;e.gain.setValueAtTime(0.0001,t);e.gain.linearRampToValueAtTime(g,t+a);e.gain.exponentialRampToValueAtTime(0.0001,t+a+d);
@@ -4310,7 +4310,8 @@ function musTick(){if(!AC||!musOK)return;const k=musWant();
  if(k===musTick.w)return;
  if(k&&!MB[k])return;
  musTick.w=k;musPlay(k,!!ONEK[k]);}
-function musLayers(n){LAYN=clamp(n,1,4);}
+// Marc (08-12): en aquest joc la música sona sencera des del principi; les capes ja no s'obren amb la ratxa
+function musLayers(n){LAYN=4;}
 // efectes de so d'ElevenLabs (sfx/): si encara no han carregat, sona la versió sintetitzada
 const SB={};let AMB=null;
 function sfxLoad(){if(!AC||sfxLoad.done)return;sfxLoad.done=1;for(const f of (window.SFXF||[]))fetch('sfx/'+f).then(r=>r.arrayBuffer()).then(b=>AC.decodeAudioData(b,x=>{SB[f.replace(/\.\w+$/,'')]=x},()=>{})).catch(()=>{});}
@@ -4822,13 +4823,14 @@ function drawPick(){if(!cover(TRIA))bg(null,0);ctx.fillStyle='rgba(40,16,8,.12)'
   ctx.fillStyle=on?c:'rgba(74,29,12,.9)';ctx.beginPath();ctx.roundRect(x-92,y+232,184,52,18);ctx.fill();txt(RIDER[k].name,x,y+259,30,on?'#2a1206':'#fff6e6',undefined,'A');});
  panel(240,640,800,66,0.88);otxt('Tria el teu rider',640,660,28,'#ffe066','A',760);txt('Els altres tres seran els teus rivals a les curses',640,690,19,'#fff6e6',undefined,undefined,760);}
 // mapa del desert: el camí travessa les cinc zones amb quinze placetes
-const SPOT=[[58,419],[122,332],[180,291],[254,400],[353,454],[447,389],[518,302],[606,234],[675,282],[723,384],[808,349],[893,282],[1066,242],[1145,187],[1231,160]];
-function lvButton(i){const[x,y]=SPOT[i],un=unlocked(i),st=PROG.stars[i]||0,cursa=i%3===2,id='lv'+i,r=34;
+// botons grans (Marc, 08-12): radi 52, separats ≥ 120 px, en ordre de zona d'esquerra a dreta
+const SPOT=[[70,470],[120,350],[210,250],[270,430],[360,540],[450,410],[520,290],[610,190],[700,300],[740,430],[860,400],[920,280],[1040,280],[1120,180],[1225,250]];
+function lvButton(i){const[x,y]=SPOT[i],un=unlocked(i),st=PROG.stars[i]||0,cursa=i%3===2,id='lv'+i,r=52;
  Dw.add({id,x,y,r,disabled:!un,go:()=>{SND.click();if(i===0&&TUT&&!TUT.seen())tutStart(true);else startLevel(i)}});const f=Dw.focus===id&&un,p=Dw.p(id);
  ctx.save();ctx.translate(x,y);if(f)ctx.scale(1.08,1.08);ctx.globalAlpha=un?1:0.75;ctx.fillStyle=f?'#a8492a':cursa?'rgba(120,60,14,.96)':'rgba(98,40,20,.94)';ctx.strokeStyle=cursa?'#ffd43b':'#ffe0b0';ctx.lineWidth=cursa?5:3;
  ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fill();ctx.stroke();
  if(p>0&&un){ctx.save();ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.clip();ctx.fillStyle='rgba(47,184,176,.5)';ctx.fillRect(-r,r-2*r*p,2*r,2*r*p);ctx.restore();}
- if(un){txt(String(i+1),0,-7,25,'#fff6e6',undefined,'A');for(let k=0;k<3;k++)txt('★',-13+k*13,17,13,k<st?'#ffd43b':'rgba(255,255,255,.3)');}else{padlock(0,-4,24);txt(String(i+1),0,21,12,'#ffe0b0');}
+ if(un){txt(String(i+1),0,-11,36,'#fff6e6',undefined,'A');for(let k=0;k<3;k++)txt('★',-19+k*19,25,19,k<st?'#ffd43b':'rgba(255,255,255,.3)');}else{padlock(0,-7,34);txt(String(i+1),0,31,17,'#ffe0b0');}
  ctx.restore();}
 function drawMap(){if(!cover(MAPA))bg(null,0);ctx.fillStyle='rgba(40,16,8,.1)';ctx.fillRect(0,0,W,H);
  otxt('DUNES AL CAPVESPRE',640,36,40,'#fff6e6','A',620);otxt('★ '+totStars()+' / '+NLV*3,640,74,22,'#ffd43b');
