@@ -4194,7 +4194,7 @@ E3D.thumbsStep=n=>{const J=thJob;if(!E3D.ok||!J||J.done)return;const h=HS[J.id];
 (()=>{
 'use strict';
 // Dunes al capvespre · Mira Arcade 2 · UTAC. Codi GPL-3.0-or-later.
-const VERSION='1.2.0';
+const VERSION='1.2.1';
 const W=1280,H=720,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -4210,10 +4210,10 @@ const lerp=(a,b,u)=>a+(b-a)*u;
 
 // ---------- Emmagatzematge, opcions i idioma
 const LS={get(k,d){try{const v=localStorage.getItem('dun_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('dun_'+k,JSON.stringify(v))}catch(e){}}};
-const DEF={dwell:1.0,speed:1,smooth:1,cursor:1,timed:true,sfx:0.8,mus:0.5,openAll:false,hero:null,arc:true,pausa:true};
+const DEF={dwell:1.0,speed:1,smooth:1,cursor:1,timed:true,sfx:0.8,mus:0.5,openAll:false,hero:null,arc:true,pz:false};   // pz: pausa abans de saltar, desactivada per defecte (Marc, 08-12)
 const S=Object.assign({},DEF,LS.get('set',{}));
 if(Q.get('open')==='1')S.openAll=true;
-if(Q.get('pausa')==='0')S.pausa=false;if(Q.get('pausa')==='1')S.pausa=true;if(Q.get('timed')==='0')S.timed=false;if(Q.get('timed')==='1')S.timed=true;
+if(Q.get('pausa')==='0')S.pz=false;if(Q.get('pausa')==='1')S.pz=true;if(Q.get('timed')==='0')S.timed=false;if(Q.get('timed')==='1')S.timed=true;
 if(Q.get('dwell'))S.dwell=+Q.get('dwell');
 if(Q.get('hero'))S.hero=Q.get('hero');
 if(AUTO&&!S.hero)S.hero='nil';
@@ -4602,7 +4602,7 @@ function update(dt){G.t+=dt;
  if(rp&&me.st!=='air'){const tt=(rp.cx-me.x)/Math.max(60,vel(me));
   // les targetes surten amb més antelació (Marc, 07-12): temps per pensar
   // opció «Pausa abans de saltar» (Marc, 08-12; activada per defecte): tot s'atura al peu de la rampa (o a la bifurcació)
-  const PZ=S.pausa;
+  const PZ=S.pz;
   if(rp.fork&&!G.forkC&&(PZ?me.x>=forkX(rp)-20:tt<=S.dwell+7.5)){G.forkC={rp,t:0};G.gold=null;}
   if(!rp.fork&&!G.cards&&!G.forkC&&(PZ?me.x>=rp.cx-rp.g.ext-30:tt<=S.dwell+3.4)&&G.cardsFor!==me.j){G.cards={air:false,list:rp.cards,rp,kite:rp.kite,pz:PZ};G.cardsFor=me.j;G.cardT=0;G.gold=null;}
   if(rp.gold&&!G.cards&&!G.forkC&&!G.gold&&G.goldFor!==me.j&&tt<=S.dwell+9&&tt>2*S.dwell+4){G.gold={t:0};G.goldFor=me.j;}}
@@ -4610,12 +4610,12 @@ function update(dt){G.t+=dt;
  if(G.gold){G.gold.t+=dt;if(G.gold.t>S.dwell+3.2)G.gold=null;}
  // sense temps: tot s'atura fins que es tria
  G.wait=false;
- if(S.pausa){if(G.forkC&&forkX(G.forkC.rp)-me.x<=0)G.wait=true;if(G.cards&&G.cards.pz&&!G.cards.air&&!G.pre.length)G.wait=true;}
+ if(S.pz){if(G.forkC&&forkX(G.forkC.rp)-me.x<=0)G.wait=true;if(G.cards&&G.cards.pz&&!G.cards.air&&!G.pre.length)G.wait=true;}
  if(!S.timed){
   if(G.forkC){const d=forkX(G.forkC.rp)-me.x;if(d<=0)G.wait=true;}
   if(G.cards&&!G.cards.air&&!G.pre.length&&rp&&(rp.cx-me.x)<=vel(me)*0.5)G.wait=true;
   if(G.cards&&G.cards.air&&me.air&&me.air.picks.length<me.air.need&&!me.air.done&&me.air.t>=Math.min(0.45,me.air.T*0.3)&&me.air.seq.every(s=>me.air.t>=s.t1))G.wait=true;}
- else if(!S.pausa&&G.forkC&&forkX(G.forkC.rp)-me.x<=0)chooseFork(false);
+ else if(!S.pz&&G.forkC&&forkX(G.forkC.rp)-me.x<=0)chooseFork(false);
  if(G.wait)return;
  // a l'aire amb tria oberta (amb temps): càmera lenta perquè la tria duri fixació + 1 s
  let f=1;if(S.timed&&G.cards&&G.cards.air&&me.air){const rem=me.air.T*0.96-me.air.t,nd=S.dwell+1.1-G.cardT;if(rem<nd)f=clamp(rem/nd,0.12,1);}
@@ -4741,8 +4741,7 @@ function drawChoices(){const c=G.cards,rp=c?c.rp:null;
    cardBox(x,fy,300,160,id);spr('p_indicador',-104,62,0.3);
    txt(l,40,-36,26,'#4a1d0c','center','A',170);txt(sub,40,0,19,'#7a3a1c',undefined,undefined,170);for(let k=0;k<ns;k++)sol(40+(k-(ns-1)/2)*32,42,32,true,now*0.4+k);ctx.restore();});
   if(G.wait)otxt('Tria el camí',740,476,24,'#fff6e6');return;}
- // amb la pausa: primer només la fitxa dels sols i, al cap d'un moment, les targetes
- const reveal=!(c&&c.pz&&!c.air&&G.cardT<1);
+ const reveal=true;   // els sols i les targetes surten alhora (Marc, 08-12)
  if(c&&!c.chosen){const list=c.air?c.list:c.list.map(n=>({n,id:rp.tricks[n]})),xs=list.length===2?[515,765]:[395,640,885];
   const pre=c.air?'at'+G.me.air.picks.length+'_':'tr';if(reveal)list.forEach((q,i)=>trickCard(pre+q.n,xs[i],150,q.n,q.id,()=>chooseTrick(q.n,q.id)));
   // quants sols dona la duna (informació, no és una diana)
@@ -4856,7 +4855,7 @@ function drawOpt(){bg(MAPA,0.72);
  MA2Opts.draw({W,H,lang:()=>LNG,emb:EMB,button,title:(t,x,y)=>otxt(t,x,y,44,'#fff6e6','A'),label:(t,x,y,sz,mw)=>txt(t,x,y,sz,'#ffe0b0','left',undefined,mw),value:(t,x,y,sz)=>txt(t,x,y,sz),
   get:{dwell:()=>S.dwell,speed:()=>S.speed,smooth:()=>S.smooth,cursor:()=>S.cursor,timed:()=>S.timed,mus:()=>S.mus,sfx:()=>S.sfx,openAll:()=>S.openAll},
   set:{dwell:v=>S.dwell=v,speed:v=>S.speed=v,smooth:v=>S.smooth=v,cursor:v=>S.cursor=v,timed:v=>S.timed=v,mus:v=>S.mus=v,sfx:v=>S.sfx=v,openAll:v=>S.openAll=v},
-  extra:[{label:TL('Pausa abans de saltar'),items:[TL('Sí'),TL('No')],get:()=>S.pausa?0:1,set:i=>{S.pausa=i===0}},{label:TL('Rider'),items:RID.map(k=>RIDER[k].name),get:()=>RID.indexOf(ME()),set:i=>{S.hero=RID[i]},disabled:optFrom==='pause'?RID.map((_,i)=>i).filter(i=>RID[i]!==ME()):[]}],
+  extra:[{label:TL('Pausa abans de saltar'),items:[TL('Sí'),TL('No')],get:()=>S.pz?0:1,set:i=>{S.pz=i===0}},{label:TL('Rider'),items:RID.map(k=>RIDER[k].name),get:()=>RID.indexOf(ME()),set:i=>{S.hero=RID[i]},disabled:optFrom==='pause'?RID.map((_,i)=>i).filter(i=>RID[i]!==ME()):[]}],
   langs:[['ca'],['es'],['eu'],['gl'],['en'],['fr']],setLang:c=>{LNG=c;LS.set('lang',c);if(TUT)TUT.load();},
   changed:()=>{saveSet();applyVol()},done:()=>{screen=optFrom}});}
 function drawPause(){drawPlay(0);Dw.begin();ctx.fillStyle='rgba(60,22,10,.84)';ctx.fillRect(0,0,W,H);otxt('Pausa',640,160,54,'#fff6e6','A');
