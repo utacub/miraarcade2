@@ -4311,7 +4311,7 @@ Promise.all(IDS.map(load)).then(()=>{E3D.ready=true;E3D.ok=true;}).catch(e=>{con
 (()=>{
 'use strict';
 // El parc dels gegants · Mira Arcade 2 · UTAC. Codi GPL-3.0-or-later.
-const VERSION='1.6.1';
+const VERSION='1.6.2';
 const {W,H,TH,KY,CH,OY,M,HS}=window.GV,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -4711,7 +4711,7 @@ function freeTick(dt){const fa=G.fa,gx=gz.x,gy=gz.y;
  if(fa.t<1)return;fa.on=false;fa.t=0;Dw.lock=0.5;SND.pick();
  if(z==='a'){const b=G.balls.p;G.sel={a:Math.atan2((fa.y-OY)/KY-b.y,fa.x-b.x),f:1,free:true};G.fine=0;G.phase='force';G.phaseT=0;G.greenT=0;G.greenCache={};}
  else{const v=barV(fa.x);shoot('p',G.sel.a,vToF(v),v);}}
-function beginTurn(){const b=curBall();G.phaseT=0;G.sel=null;G.fine=0;G.fa={on:false,t:0,x:0,y:0};
+function beginTurn(){const b=curBall();G.phaseT=0;G.hudT=0;G.sel=null;G.fine=0;G.fa={on:false,t:0,x:0,y:0};
  if(G.turn==='p'){const excl=G.eggOn?[[EGG[0],EGG[1],150]]:[];G.lines=pickLines(G.hd,b.x,b.y,G.L.mestre?4:G.L.i<3&&!G.L.endless?2:3,excl,true);G.phase='aim';}
  else{G.phase='rival';G.rv=rivalPlan();}}
 function nextTurn(){const B=G.balls;
@@ -4759,6 +4759,7 @@ function update(dt){if(!G)return;const wdt=dt*SP();G.t+=dt;G.ot+=wdt;G.phaseT+=d
  for(const p of G.parts){p.t+=dt;p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;}G.parts=G.parts.filter(p=>p.t<p.l);
  const hd=G.hd;if(hd.gateOpen){hd.gateAnim=Math.min(1,(hd.gateAnim||0)+wdt/2.6);}if(G.callT>0)G.callT-=dt;
  chUpdate(dt);
+ G.hudT=(G.hudT||0)+dt;if(gz.y<56&&G.hudK<0.05){G.topT=(G.topT||0)+dt;if(G.topT>0.6){G.hudT=0;G.topT=0;}}else G.topT=0;{const up=G.phase==='intro'||G.state!=='play'||G.hudT<3.3?1:0;G.hudK=G.hudK==null?1:G.hudK+clamp(up-G.hudK,-dt/0.4,dt/0.4);}
  if(G.pteroA){G.pteroA.t+=wdt;if(G.pteroA.t>PT_END){G.pteroA=null;}}
  if(G.roulette){G.roulette.t+=dt;if(G.roulette.t>=G.roulette.dur+0.9){const k=G.roulette.k;G.roulette=null;applyPrize(k);}return;}
  if(G.state==='end'){G.endT+=dt;if(G.endT>2.2){screen='res';RES.t=0;RES.tok++;}return;}
@@ -4924,7 +4925,8 @@ function drawPlay(dt){const hd=G.hd,B=G.balls;drawWorld(dt);
  if(G.roulette)drawRoulette();
  if(G.phase==='fail'){panel(240,270,800,130,0.86);otxt('Gairebé! Màxim de cops',640,335,48,GOLD,'A',760);}
  if(G.state==='end'){let t;if(G.L.endless)t=TL('Fi del recorregut!');else t=G.won?(G.L.duel&&S.rival?(G.sp<G.sr?'Duel guanyat!':G.sp===G.sr?'Empat!':'Recorregut acabat!'):'Recorregut acabat!'):'Gairebé!';otxt(t,640,330,64,GOLD,'A',1100);}}
-function hud(){const hd=G.hd,Z=ZONES[hd.z],L=G.L;const gr=ctx.createLinearGradient(0,0,0,70);gr.addColorStop(0,'rgba(30,40,18,.86)');gr.addColorStop(1,'rgba(30,40,18,.55)');ctx.fillStyle=gr;ctx.fillRect(0,0,W,66);
+function hud(){const hd=G.hd,Z=ZONES[hd.z],L=G.L;const hk=G.hudK==null?1:G.hudK,he=hk*hk*(3-2*hk),hy=-92*(1-he);if(hy>-91){ctx.save();ctx.translate(0,hy);hudBar(hd,Z,L,hy);ctx.restore();}hudHint(hd);}
+function hudBar(hd,Z,L,hy){const gr=ctx.createLinearGradient(0,0,0,70);gr.addColorStop(0,'rgba(30,40,18,.86)');gr.addColorStop(1,'rgba(30,40,18,.55)');ctx.fillStyle=gr;ctx.fillRect(0,0,W,66);
  const t1=L.endless?TL('Recorregut sense fi'):F('Nivell {n}',{n:L.i+1})+' · '+TL(Z.name)+' · '+TL(L.duel?'Duel':TIERN(L.i));
  txt(t1,22,20,20,CRM,'left','A',420);txt(L.endless?F('Forat {n}',{n:G.end.n+1})+' · '+F('Par {n}',{n:hd.par}):F('Forat {a}/3',{a:G.hi+1})+' · '+F('Par {n}',{n:hd.par})+' · '+F('Par total {n}',{n:L.par}),22,47,17,PALE,'left',undefined,420);
  const sp=G.strokes.p.reduce((a,b)=>a+(b||0),0),sr=G.strokes.r.reduce((a,b)=>a+(b||0),0);
@@ -4935,10 +4937,12 @@ function hud(){const hd=G.hd,Z=ZONES[hd.z],L=G.L;const gr=ctx.createLinearGradie
  spr('gemma',1010,44,18);txt(String(G.gemsGot)+(G.dbl?' ×2':''),1024,45,17,'#ffb3d6','left');
  if(G.ghost||G.ptero)txt(G.ghost?'Bola d\'ambre a punt':'Pterosaure a punt',640,82,18,GOLD);
  if(hd.wind){const a=Math.atan2(hd.wind[1],hd.wind[0]);ctx.save();ctx.translate(1100,33);ctx.rotate(a);ctx.fillStyle='#bfe9ff';ctx.beginPath();ctx.moveTo(20,0);ctx.lineTo(-13,-11);ctx.lineTo(-5,0);ctx.lineTo(-13,11);ctx.fill();ctx.restore();txt('vent',1100,56,12,'#bfe9ff');}
- if(!L.tut)button('pause',1212,33,116,52,'Pausa',()=>{screen='pause'},{size:20});
+ if(!L.tut&&hy>-12)button('pause',1212,33,116,52,'Pausa',()=>{screen='pause'},{size:20});}
+function hudHint(hd){const L=G.L,first=L.tut||(!L.endless&&L.i===0);
  const FR=FREE();let hint='';if(G.phase==='aim'&&FR)hint='Mira on vols tirar i mantén-hi la mirada.';else if(G.phase==='force'&&FR)hint='Mira la barra: com més a la dreta, més fort.';else if(G.phase==='aim')hint=G.L.auto?'Mira una banderola: la bola hi anirà amb la força escrita.':'Mira una banderola per triar la línia.';
  else if(G.phase==='force')hint=S.timed&&hasMoving(hd)&&!G.ghost?'Tria la força quan el botó estigui verd.':'Tria la força: mira el botó i veuràs on s\'atura.';
  else if(G.phase==='wait'&&G.pend&&G.pend.who==='p'&&G.pend.wait>SWG+0.05)hint='Esperant el moment bo per passar…';else if(G.phase==='rival'||(G.pend&&G.pend.who==='r'))hint=F('Torn de {n}',{n:TL(RV()==='a'?'la noia':'el noi')});
+ if(!first&&(G.phase==='aim'||G.phase==='force'))hint='';
  if(hint&&G.phase!=='force'&&!G.roulette&&G.state==='play'){ctx.font=fnt(22);const w=Math.min(1000,ctx.measureText(TL(hint)).width+60);ctx.fillStyle='rgba(30,40,18,.72)';ctx.beginPath();ctx.roundRect(640-w/2,642,w,52,16);ctx.fill();txt(hint,640,668,22,CRM,undefined,undefined,w-30);}
  else if(hint&&G.phase==='force')otxt(hint,640,FR?FBAR.y0-46:604,20,CRM,undefined,900);}
 // cop lliure: línia cap a on es mira i anell de fixació
