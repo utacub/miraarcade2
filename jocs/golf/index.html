@@ -4123,7 +4123,7 @@ const ld=new GLTFLoader();ld.setDRACOLoader(draco);
 const DEC={},DECL=window.DECOR||[];
 const shMat=new THREE.ShadowMaterial({opacity:0.32,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
 // aigua viva (Marc, 11-12-2026): les làmines d'aigua del decorat ondulen i fan reflexos en moviment sobre la pintura
-const WTU={value:0},WATER=/^aigua$|aigua exterior . l.mina|l.mina d.aigua|l.mina de saltant|saltant exterior|cercles d.aigua/i;
+const WTU={value:0},WATER=/^aigua$|aigua exterior . l.mina|l.mina d.aigua|l.mina de saltant|saltant exterior|cercles d.aigua|^mar obert/i;
 function waterMat(tx,fall){const m=new THREE.MeshBasicMaterial({map:tx,toneMapped:false});
  m.onBeforeCompile=sh=>{sh.uniforms.uT=WTU;sh.fragmentShader='uniform float uT;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
   vec2 wu=vMapUv;float t=uT;
@@ -4335,7 +4335,7 @@ Promise.all(IDS.map(load)).then(()=>{E3D.ready=true;E3D.ok=true;}).catch(e=>{con
 (()=>{
 'use strict';
 // El parc dels gegants · Mira Arcade 2 · UTAC. Codi GPL-3.0-or-later.
-const VERSION='1.7.1';
+const VERSION='1.7.2';
 const {W,H,TH,KY,CH,OY,M,HS}=window.GV,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -4792,7 +4792,7 @@ function update(dt){if(!G)return;const wdt=dt*SP();G.t+=dt;G.ot+=wdt;G.phaseT+=d
  for(const f of G.fx)f.t+=dt;G.fx=G.fx.filter(f=>f.t<1.8);
  for(const p of G.parts){p.t+=dt;p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;}G.parts=G.parts.filter(p=>p.t<p.l);
  const hd=G.hd;if(hd.gateOpen){hd.gateAnim=Math.min(1,(hd.gateAnim||0)+wdt/2.6);}if(G.callT>0)G.callT-=dt;
- chUpdate(dt);
+ if(!(G.pas&&G.pas.on))chUpdate(dt);
  G.hudT=(G.hudT||0)+dt;if(gz.y<56&&G.hudK<0.05){G.topT=(G.topT||0)+dt;if(G.topT>0.6){G.hudT=0;G.topT=0;}}else G.topT=0;{const up=G.phase==='intro'||G.state!=='play'||G.hudT<3.3?1:0;G.hudK=G.hudK==null?1:G.hudK+clamp(up-G.hudK,-dt/0.4,dt/0.4);}
  if(G.pas&&G.pas.on){pasTick(dt);return;}
  if(G.pteroA){G.pteroA.t+=wdt;if(G.pteroA.t>PT_END){G.pteroA=null;}}
@@ -4881,25 +4881,41 @@ function pasStart(){if(!(window.E3D&&E3D.ok)||G.state!=='play'||G.pteroA||G.roul
  // Marc (11-12-2026): en qualsevol direcció i per qualsevol lloc: recta a l'atzar que passa per un punt a l'atzar de la pantalla
  for(let k=0;k<60;k++){const id=fz&&PAS[fz]?fz:ids[Math.floor(Math.random()*ids.length)],P=PAS[id],f=k<30?1:k<45?0.85:0.7,sc=P.L*f/P.len;
   const hw=P.w*sc/2/M,half=P.L*f/2/M+30,hp=(P.h*sc+(P.fly||0))*cosT/M/KY;
-  const th=Math.random()*TAU,dx=Math.cos(th),dy=Math.sin(th),qx=180+Math.random()*(W-360),qy=lerp(yT+(hp+40)/1,yB-60,Math.random());
-  if(!P.fly&&ppl.some(c=>Math.abs((c.x-qx)*dy-(c.y-qy)*dx)<hw+120))continue;
+  const th=Math.random()*TAU,dx=Math.cos(th),dy=Math.sin(th),thr=/[?&]pasthru/.test(location.search),qx=thr?G.ch.p.x+10:180+Math.random()*(W-360),qy=thr?G.ch.p.y:lerp(yT+(hp+40)/1,yB-60,Math.random());
+  if(k<25&&!thr&&!P.fly&&ppl.some(c=>Math.abs((c.x-qx)*dy-(c.y-qy)*dx)<hw+120))continue;   // primer, rectes que no els toquen; si no, s'aparten
   // entrada i sortida: el rectangle visible eixamplat amb mitja llargada (i, a dalt, l'alçada de l'animal)
   const bx0=-half,bx1=W+half,by0=yT-half,by1=yB+half+hp;let t0=-1e9,t1=1e9;
   for(const [o,d,a,b] of [[qx,dx,bx0,bx1],[qy,dy,by0,by1]]){if(Math.abs(d)<1e-6)continue;let u=(a-o)/d,v=(b-o)/d;if(u>v)[u,v]=[v,u];t0=Math.max(t0,u);t1=Math.min(t1,v);}
   const dist=t1-t0,v=dist*M/PAS_T;
-  G.pas={on:true,id,sc,x0:qx+dx*t0,y0:qy+dy*t0,dx,dy,dist,t:0,P,ts:P.fly?0.75:v/(P.v*sc),yaw0:{p:G.ch.p.yaw,r:G.ch.r.yaw}};G.pasDone=true;G.phase='pas';G.hudT=99;
+  const x0=qx+dx*t0,y0=qy+dy*t0,halfT=half/dist*PAS_T,dg={};
+  // Marc (12-12-2026): si el dinosaure ha de passar per on són, s'aparten caminant abans que arribi i després tornen al seu lloc
+  let bad=false;
+  for(const w of ['p','r']){if(w==='r'&&!S.rival)continue;const c=G.ch[w],sd=(c.x-x0)*dy-(c.y-y0)*dx,need=hw+75;if(P.fly||Math.abs(sd)>=need)continue;
+   const sg=sd>=0?1:-1,mv=need-Math.abs(sd)+25,nx=dy*sg,ny=-dx*sg,tx=c.x+nx*mv,ty=c.y+ny*mv;
+   if(tx<40||tx>W-40||PY(ty)<90||PY(ty)>H-20){bad=true;break;}
+   const tc=((c.x-x0)*dx+(c.y-y0)*dy)/dist*PAS_T,arr=tc-halfT-0.4,go=Math.max(0.2,arr-mv/170);
+   if(arr<0.6){bad=true;break;}
+   dg[w]={hx:c.x,hy:c.y,tx,ty,go,arr,back:tc+halfT+0.4,mv};}
+  if(bad)continue;
+  G.pas={on:true,id,sc,x0,y0,dx,dy,dist,t:0,P,ts:P.fly?0.75:v/(P.v*sc),yaw0:{p:G.ch.p.yaw,r:G.ch.r.yaw},dg};G.pasDone=true;G.phase='pas';G.hudT=99;
   for(const c of ppl){c.clip='repos';c.ts=1;}return true;}
  return false;}
 function pasPos(){const A=G.pas,u=clamp(A.t/PAS_T,0,1)*A.dist;return{x:A.x0+A.dx*u,y:A.y0+A.dy*u};}
-function pasTick(dt){const A=G.pas;A.t+=dt;const p=pasPos(),T=A.t,w=clamp(Math.min(T/0.8,(PAS_T+0.4-T)/0.8),0,1);A.w=w;
+function pasTick(dt){const A=G.pas;A.t+=dt;const p=pasPos(),T=A.t,w=clamp(Math.min(T/0.8,(PAS_T+0.4-T)/0.8),0,1);A.w=w;let home=true;
  for(const k of ['p','r']){const c=G.ch[k];if(k==='r'&&!S.rival)continue;c.clip='repos';c.ts=1;
-  const q=A.P.L*A.sc/A.P.len*0.32/M,hx=p.x+A.dx*q,hy=p.y+A.dy*q;const to=angWrap(yawTo(hx-c.x,hy-c.y)-A.yaw0[k]);c.yaw=A.yaw0[k]+clamp(to,-0.9,0.9)*w;}
- if(T>=PAS_T+0.5){A.on=false;G.pas={on:false};G.hudT=0;beginTurn();}}
+  const q=A.P.L*A.sc/A.P.len*0.32/M,hx=p.x+A.dx*q,hy=p.y+A.dy*q;let base=A.yaw0[k],look=true;
+  const D=A.dg[k];
+  if(D){const wk=D.mv/170;let u=null,to=null;
+   if(T<D.go){u=0;}else if(T<D.go+wk){u=(T-D.go)/wk;to=[D.tx-D.hx,D.ty-D.hy];}else if(T<D.back){u=1;}else if(T<D.back+wk){u=1-(T-D.back)/wk;to=[D.hx-D.tx,D.hy-D.ty];}else u=0;
+   c.x=lerp(D.hx,D.tx,u);c.y=lerp(D.hy,D.ty,u);if(T<D.back+wk)home=false;
+   if(to){c.clip='camina';c.ts=1;c.yaw+=angWrap(yawTo(to[0],to[1])-c.yaw)*Math.min(1,dt*10);look=false;}}
+  if(look){const tt=angWrap(yawTo(hx-c.x,hy-c.y)-base);c.yaw+=angWrap(base+clamp(tt,-0.9,0.9)*w-c.yaw)*Math.min(1,dt*6);}}
+ if(T>=PAS_T+0.5&&home){A.on=false;G.pas={on:false};G.hudT=0;beginTurn();}}
 
 // Marc (11-12-2026): el plesiosaure només neda on la pintura té aigua. Per a cada disseny (id de forats.json) amb mar pintat:
 // x0..x1 (on pot nedar), y (línia del joc pel mig de l'aigua), yy (alçada del cos: la superfície de l'aigua del decorat és opaca).
 // Buit fins que arribin les pintures noves amb mar (encàrrec 8): mentrestant no surt.
-const AIGUA={};
+const AIGUA={};for(let d=27;d<=35;d++)AIGUA[d]={x0:150,x1:1130,y:-125,yy:-0.1,sc:0.75};
 
 // ---------- Escena de cada fotograma: què han de fer la parella, les boles i els animals
 function sceneState(dt){const hd=G.hd,E=window.E3D,st={T:G.ot,chars:[],balls:[],an:{}};
@@ -4917,7 +4933,7 @@ function sceneState(dt){const hd=G.hd,E=window.E3D,st={T:G.ot,chars:[],balls:[],
   st.an.tricerataps={x:T.x,y:T.y+off*T.dir,yaw:0,sc:0.75,clip,ts:clip==='repos'?1:3*SP(),tok:clip==='repos'?2:1};}
  if(G.ple){const P=G.ple,AQ=P.aq;P.t+=dt;const cyc=[['sura',9.6],['capbussa',2.4],['neda',3.0],['treu_cap',2.4]];if(P.t>cyc[P.st][1]){P.t=0;P.st=(P.st+1)%4;if(P.st===2)P.dir*=Math.random()<0.5?-1:1;}
   if(P.st===0||P.st===2){P.x+=P.dir*dt*(P.st===2?60:22);if(P.x>AQ.x1){P.dir=-1;}if(P.x<AQ.x0)P.dir=1;}
-  st.an.plesiosaure={x:P.x,y:AQ.y,yy:AQ.yy,yaw:P.dir*Math.PI/2,sc:1,clip:cyc[P.st][0],tok:P.st+10*Math.floor(G.t/30)};}
+  st.an.plesiosaure={x:P.x,y:AQ.y,yy:AQ.yy,yaw:P.dir*Math.PI/2,sc:AQ.sc||1,clip:cyc[P.st][0],tok:P.st+10*Math.floor(G.t/30)};}
  if(G.pas&&G.pas.on){const A=G.pas,p=pasPos(),P=A.P;st.an[A.id]={x:p.x,y:p.y,yy:P.fly?P.fly:0,yaw:yawTo(A.dx,A.dy),sc:A.sc,clip:P.clip,tok:7,ts:A.ts};
   const q=P.L*A.sc/P.len*0.32/M;for(const c of st.chars)c.look={x:p.x+A.dx*q,y:p.y+A.dy*q,h:P.fly?P.fly:P.h*A.sc*0.8,w:A.w};}
  if(PS)st.an.pterosaure={x:PS.x,y:PS.y,yy:PS.yy,yaw:PS.yaw,sc:1,clip:PS.clip,tok:PS.tok,ts:SP()};
