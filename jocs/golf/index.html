@@ -4167,6 +4167,11 @@ async function load(id){const b=await (await fetch('glb/'+id+'.glb')).arrayBuffe
  const root=new THREE.Group(),m=g.scene;root.add(m);root.visible=false;scene.add(root);
  const h={id,root,m,A:{},clips:{},cur:null,curK:'',tok:-1,B:{}};
  m.traverse(o=>{if(o.isMesh){o.castShadow=id!=='plesiosaure';o.receiveShadow=false;o.frustumCulled=false;}if(o.isBone)h.B[o.name]=o;});
+ // plesiosaure: la part sota l'aigua es transparenta (segona passada que només es pinta on l'aigua el tapa, tenyida de mar)
+ if(id==='plesiosaure'){const L=[];m.traverse(o=>{if(o.isSkinnedMesh)L.push(o);});for(const o of L){const mt=o.material,gm=new THREE.MeshBasicMaterial({map:mt.map||null,color:0x5fb8b4,transparent:true,opacity:0.42,depthWrite:false,depthFunc:THREE.GreaterDepth,toneMapped:false});
+  gm.onBeforeCompile=sh=>{sh.vertexShader='varying float vWY;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vWY=(modelMatrix*vec4(transformed,1.0)).y;');
+   sh.fragmentShader='varying float vWY;\n'+sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.a*=1.0-clamp((-0.2-vWY)/0.4,0.0,1.0);');};gm.customProgramCacheKey=()=>'plesfant';
+  const sk=new THREE.SkinnedMesh(o.geometry,gm);sk.bind(o.skeleton,o.bindMatrix);sk.position.copy(o.position);sk.quaternion.copy(o.quaternion);sk.scale.copy(o.scale);sk.frustumCulled=false;sk.renderOrder=3;o.parent.add(sk);}}
  h.mixer=new THREE.AnimationMixer(m);for(const c of g.animations){h.A[c.name]=h.mixer.clipAction(c);h.clips[c.name]=c;}
  h.play=(k,tok,ts,fade)=>{const a=h.A[k];if(!a)return;if(h.curK===k&&h.tok===tok){if(ts!=null)a.timeScale=ts;return;}
   const prev=h.cur;a.reset();a.timeScale=ts==null?1:ts;a.setLoop(LOOP[k]?THREE.LoopRepeat:THREE.LoopOnce,Infinity);a.clampWhenFinished=true;
@@ -4344,7 +4349,7 @@ Promise.all(IDS.map(load)).then(()=>{E3D.ready=true;E3D.ok=true;}).catch(e=>{con
 (()=>{
 'use strict';
 // El parc dels gegants · Mira Arcade 2 · UTAC. Codi GPL-3.0-or-later.
-const VERSION='1.7.3';
+const VERSION='1.7.4';
 const {W,H,TH,KY,CH,OY,M,HS}=window.GV,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
