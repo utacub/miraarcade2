@@ -4099,6 +4099,25 @@ const PLANE=new THREE.PlaneGeometry(1,1);PLANE.translate(0,0.5,0);
 const FLAT=new THREE.PlaneGeometry(1,1);FLAT.rotateX(-Math.PI/2);
 // figura dreta inclinada cap a la càmera (es veu com la pintura, feta per a una vista de ~45°): peu a terra a (x,y)
 function bill(g,n,x,y,w,lift){const s=IM[n]||[100,100],m=new THREE.Mesh(PLANE,smat(n));m.scale.set(w,w*s[1]/s[0],1);m.rotation.x=-TH*0.5;m.position.set(X(x),lift||0,Z(y));m.renderOrder=1;g.add(m);return m;}
+// ammonit 3D per codi (closques de l'aigua): espiral logarítmica plana amb voltes que es cobreixen, costelles i color de nacre
+let AMG=null;function ammoGeo(){if(AMG)return AMG;const TU=3.2,NT=420,NP=28,b=Math.log(1.85)/(2*Math.PI),TH0=TU*2*Math.PI,Rmax=1/1.42/Math.exp(b*TH0);
+ const pos=[],col=[],idx=[];const C1=[0.93,0.63,0.48],C2=[1.0,0.88,0.74],C3=[0.66,0.38,0.29];
+ for(let i=0;i<=NT;i++){const th=i/NT*TH0,R=Rmax*Math.exp(b*th),rib=Math.pow(Math.abs(Math.sin(th*9)),3),r=0.42*R*(1+0.08*rib),ca=Math.cos(th),sa=Math.sin(th);
+  for(let j=0;j<=NP;j++){const ph=j/NP*2*Math.PI,cp=Math.cos(ph),sp=Math.sin(ph),rr=R+r*cp;pos.push(rr*ca,r*sp*0.62,rr*sa);
+   const up=Math.max(0,sp),k=0.35+0.65*up,irr=0.5+0.5*Math.sin(th*1.7+ph);let c=[0,1,2].map(n=>C1[n]+(C2[n]-C1[n])*(k*0.6+0.4*rib*up));
+   const gv=Math.pow(1-Math.abs(Math.sin(th*9)),4)*0.45;c=c.map((v,n)=>v+(C3[n]-v)*gv);c[2]+=0.05*irr*up;c[1]+=0.02*irr*up;col.push(...c);}}
+ for(let i=0;i<NT;i++)for(let j=0;j<NP;j++){const a=i*(NP+1)+j,b2=a+NP+1;idx.push(a,b2,a+1,b2,b2+1,a+1);}
+ {const th=TH0,R=Rmax*Math.exp(b*th),c0=pos.length/3;pos.push(R*Math.cos(th),0,R*Math.sin(th));col.push(...C1);const e=NT*(NP+1);for(let j=0;j<NP;j++)idx.push(c0,e+j+1,e+j);}
+ const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));gg.setIndex(idx);gg.computeVertexNormals();
+ // llum pintada als vèrtexs (com el decorat pintat, que és MeshBasic): sol de dalt a l'esquerra i rebot càlid
+ const nr=gg.attributes.normal,L=new THREE.Vector3(-0.45,0.8,0.4).normalize(),N=new THREE.Vector3();
+ // textura pintada (encàrrec 9) projectada des de dalt; els vèrtexs només hi posen el relleu (llum)
+ const uv=new Float32Array(nr.count*2);for(let i=0;i<nr.count;i++){N.fromBufferAttribute(nr,i);const d=Math.max(0,N.dot(L)),f=Math.min(1.15,0.82+0.38*d);for(let n=0;n<3;n++)col[i*3+n]=f;uv[i*2]=(pos[i*3]*0.96+1)/2;uv[i*2+1]=1-(pos[i*3+2]*0.96+1)/2;}
+ gg.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+ gg.setAttribute('color',new THREE.Float32BufferAttribute(col,3));return AMG=gg;}
+const AMT=tex('ammonit_tex.webp'),AMM=new THREE.MeshBasicMaterial({map:AMT,vertexColors:true,toneMapped:false,side:THREE.DoubleSide}),AMC=new THREE.Mesh(new THREE.CircleGeometry(0.1,20).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x5a3020,toneMapped:false}));
+function ammo3d(g,x,y,w,h){const m=new THREE.Mesh(ammoGeo(),AMM);const k=Math.min(w,h)/2;m.scale.set(w/2,k,h/2);
+ const o=new THREE.Group();o.add(m);m.castShadow=true;const cc=AMC.clone();cc.scale.set(w/2,1,h/2);cc.position.y=0.005;o.add(cc);o.position.set(X(x),0.0,Z(y));g.add(o);return o;}
 function decal(g,n,x,y,w,h,yy){const m=new THREE.Mesh(FLAT,smat(n));const s=IM[n]||[100,100];m.scale.set(w,1,h||w*s[1]/s[0]);m.position.set(X(x),yy||0.012,Z(y));g.add(m);return m;}
 // ---------- materials de zona
 const ZM={};
@@ -4256,7 +4275,7 @@ E3D.build=(hd,z)=>{if(STAT){scene.remove(STAT);for(const k in DEC)STAT.remove(DE
  const dn=dnOf(hd);E3D.dn=dn;if(dn&&DECL.includes(dn)&&!DEC[dn]){E3D.want(hd);E3D.hd=hd;E3D.z=z;E3D.decor=null;return;}
  if(dn&&DEC[dn]){g.add(DEC[dn]);dyn.sea=null;dyn.plats=[];dyn.band=null;dyn.nest=null;dyn.flag=bill(g,'bandera',hd.hole[0]+2,hd.hole[1],0.62);
   // el que la pintura no porta: closques que suren, ous gegants, niu i vent (l'aigua, el trampolí, els troncs i el bucle ja hi són pintats)
-  if(hd.band){const b=hd.band;for(const p of b.plats)dyn.plats.push(decal(g,'ammonit',(b.x0+b.x1)/2,0,(b.x1-b.x0-14)*M,p.h*M,0.03));}
+  if(hd.band){const b=hd.band;for(const p of b.plats)dyn.plats.push(ammo3d(g,(b.x0+b.x1)/2,0,(b.x1-b.x0+4)*M,p.h*M));}
   hd.eggs.forEach((e,i)=>{const o=new THREE.Mesh(new THREE.CircleGeometry(e.r*M*1.05,24),ombra);o.rotation.x=-Math.PI/2;o.position.set(X(e.x),0.013,Z(e.y));g.add(o);bill(g,'ou_'+(i%3),e.x,e.y+e.r*0.3,e.r*2*M*1.05);});
   if(hd.nest){dyn.nest=[bill(g,'niu_0',hd.nest.x,hd.nest.y+12,0.95),bill(g,'niu_1',hd.nest.x,hd.nest.y+12,0.95)];dyn.nest[1].visible=false;}
   if(hd.wind){const k=Math.abs(hd.wind[0])<30?1:hd.wind[0]<0?0:2;for(let i=0;i<4;i++)bill(g,'vent_'+k,200+i*300,24,0.9);}
@@ -4273,7 +4292,7 @@ E3D.build=(hd,z)=>{if(STAT){scene.remove(STAT);for(const k in DEC)STAT.remove(DE
  // aigua amb closques d'ammonit
  dyn.plats=[];dyn.band=null;
  if(hd.band){const b=hd.band,wg=uvScale(new THREE.PlaneGeometry((b.x1-b.x0)*M,(b.y1-b.y0)*M),(b.x1-b.x0)*M/2,(b.y1-b.y0)*M/2);wg.rotateX(-Math.PI/2);const w=new THREE.Mesh(wg,aigua);w.position.set(X((b.x0+b.x1)/2),0.01,Z((b.y0+b.y1)/2));g.add(w);dyn.band=w;
-  for(const p of b.plats){const d=decal(g,'ammonit',(b.x0+b.x1)/2,0,(b.x1-b.x0-14)*M,p.h*M,0.03);dyn.plats.push(d);}}
+  for(const p of b.plats){const d=ammo3d(g,(b.x0+b.x1)/2,0,(b.x1-b.x0+4)*M,p.h*M);dyn.plats.push(d);}}
  // corrents: franja d'aigua més clara (les fletxes es dibuixen a sobre)
  // parets i roques
  for(const s of hd.segs){if(s.low)continue;if(s.rock)continue;wall(g,s.a,s.b,Zm.vora,WH,0.26,Zm.cap);}
@@ -4323,7 +4342,7 @@ E3D.render=(st,dt)=>{if(!E3D.ok||!STAT)return false;WTU.value=performance.now()/
  for(const id of ['noia','noi'])if(!st.chars.some(c=>c.id===id&&c.vis)&&HM[id])HM[id].root.visible=false;
  st.balls.forEach((b,i)=>{const B=balls[i];B.m.visible=B.s.visible=!!b.vis;if(!b.vis)return;B.m.material=BMAT[b.mat]||BMAT.a;B.m.position.set(X(b.x),BR3+(b.h||0),Z(b.y));
   if(b.roll){B.m.rotation.x=b.roll[1];B.m.rotation.z=-b.roll[0];}B.s.position.set(X(b.x),0.018,Z(b.y));B.s.scale.setScalar(1/(1+(b.h||0)*2));});
- if(dyn.plats)dyn.plats.forEach((d,i)=>{if(st.platY&&st.platY[i]!=null)d.position.z=Z(st.platY[i]);});
+ if(dyn.plats)dyn.plats.forEach((d,i)=>{if(st.platY&&st.platY[i]!=null)d.position.z=Z(st.platY[i]);const c=d.children[0];if(c){c.rotation.y=0.13*Math.sin(st.T*0.85+i*2.1)+0.05*Math.sin(st.T*1.9+i);c.position.y=0.012*Math.sin(st.T*1.3+i*1.4);}});
  if(dyn.nest){dyn.nest[0].visible=!st.nestOn;dyn.nest[1].visible=!!st.nestOn;}
  if(dyn.gems&&st.gems)dyn.gems.forEach((m,i)=>{const q=st.gems[i];m.visible=!!(q&&q.vis);if(q){m.position.y=0.2+q.b*0.017;m.rotation.z=q.r||0;}});
  const A=st.an||{};
@@ -4349,7 +4368,7 @@ Promise.all(IDS.map(load)).then(()=>{E3D.ready=true;E3D.ok=true;}).catch(e=>{con
 (()=>{
 'use strict';
 // El parc dels gegants · Mira Arcade 2 · UTAC. Codi GPL-3.0-or-later.
-const VERSION='1.7.4';
+const VERSION='1.7.5';
 const {W,H,TH,KY,CH,OY,M,HS}=window.GV,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
