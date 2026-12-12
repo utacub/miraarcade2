@@ -4370,7 +4370,7 @@ Promise.all(IDS.map(load)).then(()=>{E3D.ready=true;E3D.ok=true;IDS2.reduce((p,i
 (()=>{
 'use strict';
 // El parc dels gegants · Mira Arcade 2 · UTAC. Codi GPL-3.0-or-later.
-const VERSION='1.8.0';
+const VERSION='1.8.1';
 const {W,H,TH,KY,CH,OY,M,HS}=window.GV,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -4917,7 +4917,7 @@ function pasStart(){if(!(window.E3D&&E3D.ok)||G.state!=='play'||G.pteroA||G.roul
  // Marc (11-12-2026): en qualsevol direcció i per qualsevol lloc: recta a l'atzar que passa per un punt a l'atzar de la pantalla
  for(let k=0;k<60;k++){const id=fz&&PAS[fz]?fz:ids[Math.floor(Math.random()*ids.length)],P=PAS[id],f=k<30?1:k<45?0.85:0.7,sc=P.L*f/P.len;
   const hw=P.w*sc/2/M,half=P.L*f/2/M+30,hp=(P.h*sc+(P.fly||0))*cosT/M/KY;
-  const th=Math.random()*TAU,dx=Math.cos(th),dy=Math.sin(th),thr=/[?&]pasthru/.test(location.search),qx=thr?G.ch.p.x+10:180+Math.random()*(W-360),qy=thr?G.ch.p.y:lerp(yT+(hp+40)/1,yB-60,Math.random());
+  const th=Math.random()*TAU,dx=Math.cos(th),dy=Math.sin(th),thr=/[?&]pasthru/.test(location.search),rs=/[?&]pasres/.test(location.search)&&pasRes(hd)[0],qx=rs?rs[1]+(Math.random()*60-30):thr?G.ch.p.x+10:180+Math.random()*(W-360),qy=rs?rs[2]:thr?G.ch.p.y:lerp(yT+(hp+40)/1,yB-60,Math.random());
   if(k<25&&!thr&&!P.fly&&ppl.some(c=>Math.abs((c.x-qx)*dy-(c.y-qy)*dx)<hw+120))continue;   // primer, rectes que no els toquen; si no, s'aparten
   // entrada i sortida: el rectangle visible eixamplat amb mitja llargada (i, a dalt, l'alçada de l'animal)
   const bx0=-half,bx1=W+half,by0=yT-half,by1=yB+half+hp;let t0=-1e9,t1=1e9;
@@ -4933,7 +4933,13 @@ function pasStart(){if(!(window.E3D&&E3D.ok)||G.state!=='play'||G.pteroA||G.roul
    if(arr<0.6){bad=true;break;}
    dg[w]={hx:c.x,hy:c.y,tx,ty,go,arr,back:tc+halfT+0.4,mv};}
   if(bad)continue;
-  G.pas={on:true,id,sc,x0,y0,dx,dy,dist,t:0,P,ts:P.fly?0.75:v/(P.v*sc),yaw0:{p:G.ch.p.yaw,r:G.ch.r.yaw},dg};G.pasDone=true;G.phase='pas';G.hudT=99;
+  // Marc (12-12-2026): els dinosaures no es trepitgen mai: el petit s'aparta. Si el que creua és el petit, no passa per on hi ha el gran;
+  // si és el gran, el de la pista ha de tenir temps d'apartar-se (pasYield)
+  if(!P.fly){let no=false;for(const [rid,rx,ry] of pasRes(hd)){const R=PASR[rid],rr=R/2/M*0.6,sd=Math.abs((rx-x0)*dy-(ry-y0)*dx),need=hw+rr+25;if(sd>=need)continue;
+    if(P.L*f<R){no=true;break;}
+    const tc=((rx-x0)*dx+(ry-y0)*dy)/dist*PAS_T,hT=(half+rr)/dist*PAS_T;if(tc-hT-0.3-Math.max(0.5,(need-sd)/150)<0.15){no=true;break;}}
+   if(no)continue;}
+  G.pas={on:true,id,sc,x0,y0,dx,dy,dist,t:0,yz:{},P,ts:P.fly?0.75:v/(P.v*sc),yaw0:{p:G.ch.p.yaw,r:G.ch.r.yaw},dg};G.pasDone=true;G.phase='pas';G.hudT=99;
   for(const c of ppl){c.clip='repos';c.ts=1;}return true;}
  return false;}
 function pasPos(){const A=G.pas,u=clamp(A.t/PAS_T,0,1)*A.dist;return{x:A.x0+A.dx*u,y:A.y0+A.dy*u};}
@@ -4946,7 +4952,19 @@ function pasTick(dt){const A=G.pas;A.t+=dt;const p=pasPos(),T=A.t,w=clamp(Math.m
    c.x=lerp(D.hx,D.tx,u);c.y=lerp(D.hy,D.ty,u);if(T<D.back+wk)home=false;
    if(to){c.clip='camina';c.ts=1;c.yaw+=angWrap(yawTo(to[0],to[1])-c.yaw)*Math.min(1,dt*10);look=false;}}
   if(look){const tt=angWrap(yawTo(hx-c.x,hy-c.y)-base);c.yaw+=angWrap(base+clamp(tt,-0.9,0.9)*w-c.yaw)*Math.min(1,dt*6);}}
- if(T>=PAS_T+0.5&&home){A.on=false;G.pas={on:false};G.hudT=0;beginTurn();}}
+ if(T>=PAS_T+0.5&&home&&T-(A.busyT==null?-9:A.busyT)>0.2){A.on=false;G.pas={on:false};G.hudT=0;beginTurn();}}
+
+// Dinosaures de la pista (llargada al joc, m) que s'aparten quan en creua un de més gran, i tornen al seu lloc
+const PASR={diplodoc:7*DSC,estegosaure:4*SSC,tricerataps:3.6*0.75};
+function pasRes(hd){const r=[];if(hd.dip)r.push(['diplodoc',hd.dip.x,hd.dip.y]);if(hd.steg){const p=stegPos(hd.steg,G.ot);r.push(['estegosaure',p[0],p[1]]);}
+ if(hd.tri)r.push(['tricerataps',hd.tri.x,hd.tri.y+(hd.gateOpen?Math.min(240,G.triT*84):0)*hd.tri.dir]);return r;}
+function pasYield(id,x,y,yaw0){const A=G.pas;if(!A||!A.on||A.P.fly||!PASR[id])return null;const P=A.P,hw=P.w*A.sc/2/M,half=P.len*A.sc/2/M+30,rr=PASR[id]/2/M*0.6,need=hw+rr+25;
+ const Z=A.yz[id]||(A.yz[id]={sg:0,yaw:yaw0}),sd=(x-A.x0)*A.dy-(y-A.y0)*A.dx;if(!Z.sg)Z.sg=sd>=0?1:-1;const mv=need-Z.sg*sd;if(mv<=0)return null;
+ const tc=((x-A.x0)*A.dx+(y-A.y0)*A.dy)/A.dist*PAS_T,hT=(half+rr)/A.dist*PAS_T,tr=Math.max(0.5,mv/150),T=A.t,a0=tc-hT-0.3,b0=tc+hT+0.3;
+ if(T<a0-tr||T>b0+tr+0.6)return null;
+ const w=ease(clamp((T-(a0-tr))/tr,0,1))*(1-ease(clamp((T-b0)/tr,0,1))),mov=T<a0?1:(T>b0&&T<b0+tr)?-1:0,nx=A.dy*Z.sg,ny=-A.dx*Z.sg;
+ const ty=mov?yawTo(nx*mov,ny*mov):yaw0;Z.yaw+=angWrap(ty-Z.yaw)*0.12;A.busyT=T;
+ return{x:x+nx*mv*w,y:y+ny*mv*w,w,mov,yaw:Z.yaw};}
 
 // Marc (11-12-2026): el plesiosaure només neda on la pintura té aigua. Per a cada disseny (id de forats.json) amb mar pintat:
 // x0..x1 (on pot nedar), y (línia del joc pel mig de l'aigua), yy (alçada del cos: la superfície de l'aigua del decorat és opaca).
@@ -4963,13 +4981,19 @@ function sceneState(dt){const hd=G.hd,E=window.E3D,st={T:G.ot,chars:[],balls:[],
   st.balls.push({vis,x,y,h,mat:(b.play&&b.play.amber)||(w==='p'&&G.ghost&&!b.play)?'ambre':k,roll:b.rot});}
  if(hd.band)st.platY=hd.band.plats.map(p=>platY(hd,p,G.ot));
  st.nestOn=!!hd.gateOpen;st.gems=hd.gems.map(g=>({vis:!g.got,b:Math.sin(now*3+g.x)*4,r:Math.sin(now*1.5+g.x)*0.15}));
- if(hd.dip)st.an.diplodoc={x:hd.dip.x,y:hd.dip.y,yaw:hd.dip.face*Math.PI/2,sc:DSC,clip:'escombra',t:dipT(hd.dip,G.ot)};
- if(hd.steg){const p=stegPos(hd.steg,G.ot),per=TAU*Math.sqrt((hd.steg.a*hd.steg.a+hd.steg.b*hd.steg.b)/2);st.an.estegosaure={x:p[0],y:p[1],yaw:yawTo(Math.cos(p[2]),Math.sin(p[2])),sc:SSC,clip:'camina',ts:per/SPER*M/(0.5*SSC)*SP()};}
+ if(hd.dip){st.an.diplodoc={x:hd.dip.x,y:hd.dip.y,yaw:hd.dip.face*Math.PI/2,sc:DSC,clip:'escombra',t:dipT(hd.dip,G.ot)};
+  const q=pasYield('diplodoc',hd.dip.x,hd.dip.y,hd.dip.face*Math.PI/2);if(q)st.an.diplodoc={x:q.x,y:q.y,yaw:q.yaw,sc:DSC,clip:q.mov?'camina':'repos',tok:q.mov?8:9,ts:q.mov?2.2:1,fade:0.3};}
+ if(hd.steg){const p=stegPos(hd.steg,G.ot),per=TAU*Math.sqrt((hd.steg.a*hd.steg.a+hd.steg.b*hd.steg.b)/2);st.an.estegosaure={x:p[0],y:p[1],yaw:yawTo(Math.cos(p[2]),Math.sin(p[2])),sc:SSC,clip:'camina',ts:per/SPER*M/(0.5*SSC)*SP()};
+  const q=pasYield('estegosaure',p[0],p[1],st.an.estegosaure.yaw);if(q){const a=st.an.estegosaure;a.x=q.x;a.y=q.y;a.yaw=q.yaw;if(!q.mov&&q.w>0.99){a.clip='repos';a.tok=9;a.ts=1;}}}
  if(hd.tri){const T=hd.tri;let off=0,clip='repos';if(hd.gateOpen){G.triT+=dt*SP();const sp=84;off=Math.min(240,G.triT*sp);clip=off<240?(T.dir>0?'camina':'recula'):'repos';}
-  st.an.tricerataps={x:T.x,y:T.y+off*T.dir,yaw:0,sc:0.75,clip,ts:clip==='repos'?1:3*SP(),tok:clip==='repos'?2:1};}
+  st.an.tricerataps={x:T.x,y:T.y+off*T.dir,yaw:0,sc:0.75,clip,ts:clip==='repos'?1:3*SP(),tok:clip==='repos'?2:1};
+  const q=pasYield('tricerataps',T.x,T.y+off*T.dir,0);if(q){const a=st.an.tricerataps;a.x=q.x;a.y=q.y;a.yaw=q.yaw;if(q.mov){a.clip='camina';a.ts=2.5;a.tok=8;}}}
  if(G.ple){const P=G.ple,AQ=P.aq;P.t+=dt;const cyc=[['sura',9.6],['capbussa',2.4],['neda',3.0],['treu_cap',2.4]];if(P.t>cyc[P.st][1]){P.t=0;P.st=(P.st+1)%4;if(P.st===2)P.dir*=Math.random()<0.5?-1:1;}
   if(P.st===0||P.st===2){P.x+=P.dir*dt*(P.st===2?60:22);if(P.x>AQ.x1){P.dir=-1;}if(P.x<AQ.x0)P.dir=1;}
-  st.an.plesiosaure={x:P.x,y:AQ.y,yy:AQ.yy,yaw:P.dir*Math.PI/2,sc:AQ.sc||1,clip:cyc[P.st][0],tok:P.st+10*Math.floor(G.t/30)};}
+  let dive=0;if(G.pas&&G.pas.on&&!G.pas.P.fly){const B=G.pas,pp=pasPos(),u=(P.x-pp.x)*B.dx+(AQ.y-pp.y)*B.dy,v=Math.abs((P.x-pp.x)*B.dy-(AQ.y-pp.y)*B.dx),hl=B.P.len*B.sc/2/M,hw2=B.P.w*B.sc/2/M+110;
+   dive=clamp((hw2+150-v)/150,0,1)*clamp((hl+420-Math.abs(u))/260,0,1);}   // si un dinosaure gran travessa el mar, el plesiosaure es capbussa i el deixa passar
+  P.dv=(P.dv||0)+(dive-(P.dv||0))*Math.min(1,dt*3);
+  st.an.plesiosaure={x:P.x,y:AQ.y,yy:AQ.yy-2.2*P.dv,yaw:P.dir*Math.PI/2,sc:AQ.sc||1,clip:cyc[P.st][0],tok:P.st+10*Math.floor(G.t/30)};}
  if(G.pas&&G.pas.on){const A=G.pas,p=pasPos(),P=A.P;st.an[A.id]={x:p.x,y:p.y,yy:P.fly?P.fly:0,yaw:yawTo(A.dx,A.dy),sc:A.sc,clip:P.clip,tok:7,ts:A.ts};
   const q=P.L*A.sc/P.len*0.32/M;for(const c of st.chars)c.look={x:p.x+A.dx*q,y:p.y+A.dy*q,h:P.fly?P.fly:P.h*A.sc*0.8,w:A.w};}
  if(PS)st.an.pterosaure={x:PS.x,y:PS.y,yy:PS.yy,yaw:PS.yaw,sc:1,clip:PS.clip,tok:PS.tok,ts:SP()};
