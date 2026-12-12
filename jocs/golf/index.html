@@ -4125,14 +4125,23 @@ const shMat=new THREE.ShadowMaterial({opacity:0.32,depthWrite:false,polygonOffse
 // aigua viva (Marc, 11-12-2026): les làmines d'aigua del decorat ondulen i fan reflexos en moviment sobre la pintura
 const WTU={value:0},WATER=/^aigua$|aigua exterior . l.mina|l.mina d.aigua|l.mina de saltant|saltant exterior|cercles d.aigua|^mar obert/i;
 function waterMat(tx,fall){const m=new THREE.MeshBasicMaterial({map:tx,toneMapped:false});
- m.onBeforeCompile=sh=>{sh.uniforms.uT=WTU;sh.fragmentShader='uniform float uT;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
+ // aigua: onades suaus de soroll (no ratlles): dues capes que es mouen en sentits diferents, refracció de 2-3 px, ombrejat segons la normal i lluentors esparses
+ m.onBeforeCompile=sh=>{sh.uniforms.uT=WTU;sh.fragmentShader=`uniform float uT;
+float wHs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float wVn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(wHs(i),wHs(i+vec2(1.0,0.0)),f.x),mix(wHs(i+vec2(0.0,1.0)),wHs(i+vec2(1.0,1.0)),f.x),f.y);}
+float wFb(vec2 p){return wVn(p)*0.55+wVn(p*2.03+3.1)*0.28+wVn(p*4.07+7.7)*0.17;}
+float wH(vec2 p,float t){return wFb(p+vec2(t*0.11,t*0.04))+0.8*wFb(p*1.63+vec2(-t*0.08,t*0.06)+11.3);}
+`+sh.fragmentShader.replace('#include <map_fragment>',`
   vec2 wu=vMapUv;float t=uT;
-  ${fall?'vec2 o=vec2(sin(wu.y*420.0+t*9.0)*0.0006,0.0);':`vec2 o=vec2(sin(wu.y*260.0+t*1.6)+0.6*sin((wu.x*1.7+wu.y)*170.0-t*1.2),cos(wu.x*210.0-t*1.4)+0.6*sin((wu.x-wu.y*1.3)*150.0+t*1.9))*0.00075;`}
+  ${fall?'vec2 q=vec2(wu.x*1280.0/18.0,wu.y*720.0/60.0+t*1.6);':'vec2 q=vec2(wu.x*1280.0,wu.y*720.0*1.8)/75.0;'}
+  float e=0.06,h0=wH(q,t),hx=wH(q+vec2(e,0.0),t)-h0,hy=wH(q+vec2(0.0,e),t)-h0;
+  vec2 gr=vec2(hx,hy)/e;
+  vec2 o=gr*vec2(1.0/1280.0,1.0/720.0)*${fall?'1.6':'2.6'};
   vec4 sampledDiffuseColor=texture2D(map,wu+o);
-  float c1=sin(wu.x*520.0+t*1.9+sin(wu.y*300.0+t*0.8)*2.0)*sin(wu.y*610.0-t*1.5+sin(wu.x*260.0-t*0.6)*2.0);
-  float c=pow(max(c1,0.0),5.0)*${fall?'0.10':'0.16'};
-  float sh=0.04*sin(wu.x*90.0+wu.y*140.0+t*0.7);
-  sampledDiffuseColor.rgb=sampledDiffuseColor.rgb*(1.0+sh)+vec3(c*0.9,c,c);
+  float sh2=clamp(-gr.x*0.35-gr.y*0.55,-1.0,1.0)*${fall?'0.05':'0.085'};
+  float gl=wVn(q*7.3+vec2(t*0.5,-t*0.3))*wVn(q*5.9-vec2(t*0.4,t*0.45)+5.0);
+  float c=0.0;
+  sampledDiffuseColor.rgb=sampledDiffuseColor.rgb*(1.0+sh2)+vec3(c*0.85,c*0.95,c);
   diffuseColor*=sampledDiffuseColor;`);};
  m.customProgramCacheKey=()=>'aigua'+(fall?1:0);return m;}
 async function loadDec(n){const [buf,tx]=await Promise.all([fetch('decorat/parc_'+n+'.glb').then(r=>r.arrayBuffer()),new Promise((ok,ko)=>TL.load('decorat/parc_'+n+'.jpg',ok,undefined,ko))]);
@@ -4157,7 +4166,7 @@ async function load(id){const b=await (await fetch('glb/'+id+'.glb')).arrayBuffe
  const g=await new Promise((ok,ko)=>ld.parse(b,'./',ok,ko));
  const root=new THREE.Group(),m=g.scene;root.add(m);root.visible=false;scene.add(root);
  const h={id,root,m,A:{},clips:{},cur:null,curK:'',tok:-1,B:{}};
- m.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;}if(o.isBone)h.B[o.name]=o;});
+ m.traverse(o=>{if(o.isMesh){o.castShadow=id!=='plesiosaure';o.receiveShadow=false;o.frustumCulled=false;}if(o.isBone)h.B[o.name]=o;});
  h.mixer=new THREE.AnimationMixer(m);for(const c of g.animations){h.A[c.name]=h.mixer.clipAction(c);h.clips[c.name]=c;}
  h.play=(k,tok,ts,fade)=>{const a=h.A[k];if(!a)return;if(h.curK===k&&h.tok===tok){if(ts!=null)a.timeScale=ts;return;}
   const prev=h.cur;a.reset();a.timeScale=ts==null?1:ts;a.setLoop(LOOP[k]?THREE.LoopRepeat:THREE.LoopOnce,Infinity);a.clampWhenFinished=true;
@@ -4335,7 +4344,7 @@ Promise.all(IDS.map(load)).then(()=>{E3D.ready=true;E3D.ok=true;}).catch(e=>{con
 (()=>{
 'use strict';
 // El parc dels gegants · Mira Arcade 2 · UTAC. Codi GPL-3.0-or-later.
-const VERSION='1.7.2';
+const VERSION='1.7.3';
 const {W,H,TH,KY,CH,OY,M,HS}=window.GV,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -4915,7 +4924,7 @@ function pasTick(dt){const A=G.pas;A.t+=dt;const p=pasPos(),T=A.t,w=clamp(Math.m
 // Marc (11-12-2026): el plesiosaure només neda on la pintura té aigua. Per a cada disseny (id de forats.json) amb mar pintat:
 // x0..x1 (on pot nedar), y (línia del joc pel mig de l'aigua), yy (alçada del cos: la superfície de l'aigua del decorat és opaca).
 // Buit fins que arribin les pintures noves amb mar (encàrrec 8): mentrestant no surt.
-const AIGUA={};for(let d=27;d<=35;d++)AIGUA[d]={x0:150,x1:1130,y:-125,yy:-0.1,sc:0.75};
+const AIGUA={};for(let d=27;d<=35;d++)AIGUA[d]={x0:150,x1:1130,y:-125,yy:-0.95,sc:0.75};
 
 // ---------- Escena de cada fotograma: què han de fer la parella, les boles i els animals
 function sceneState(dt){const hd=G.hd,E=window.E3D,st={T:G.ot,chars:[],balls:[],an:{}};
