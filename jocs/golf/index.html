@@ -4122,6 +4122,19 @@ const ld=new GLTFLoader();ld.setDRACOLoader(draco);
 // ---------- decorat 3D pintat (pilot 11-12-2026): malles de Blender amb la pintura projectada des de la càmera del joc
 const DEC={},DECL=window.DECOR||[];
 const shMat=new THREE.ShadowMaterial({opacity:0.32,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+// aigua viva (Marc, 11-12-2026): les làmines d'aigua del decorat ondulen i fan reflexos en moviment sobre la pintura
+const WTU={value:0},WATER=/^aigua$|aigua exterior . l.mina|l.mina d.aigua|l.mina de saltant|saltant exterior|cercles d.aigua/i;
+function waterMat(tx,fall){const m=new THREE.MeshBasicMaterial({map:tx,toneMapped:false});
+ m.onBeforeCompile=sh=>{sh.uniforms.uT=WTU;sh.fragmentShader='uniform float uT;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
+  vec2 wu=vMapUv;float t=uT;
+  ${fall?'vec2 o=vec2(sin(wu.y*420.0+t*9.0)*0.0006,0.0);':`vec2 o=vec2(sin(wu.y*260.0+t*1.6)+0.6*sin((wu.x*1.7+wu.y)*170.0-t*1.2),cos(wu.x*210.0-t*1.4)+0.6*sin((wu.x-wu.y*1.3)*150.0+t*1.9))*0.00075;`}
+  vec4 sampledDiffuseColor=texture2D(map,wu+o);
+  float c1=sin(wu.x*520.0+t*1.9+sin(wu.y*300.0+t*0.8)*2.0)*sin(wu.y*610.0-t*1.5+sin(wu.x*260.0-t*0.6)*2.0);
+  float c=pow(max(c1,0.0),5.0)*${fall?'0.10':'0.16'};
+  float sh=0.04*sin(wu.x*90.0+wu.y*140.0+t*0.7);
+  sampledDiffuseColor.rgb=sampledDiffuseColor.rgb*(1.0+sh)+vec3(c*0.9,c,c);
+  diffuseColor*=sampledDiffuseColor;`);};
+ m.customProgramCacheKey=()=>'aigua'+(fall?1:0);return m;}
 async function loadDec(n){const [buf,tx]=await Promise.all([fetch('decorat/parc_'+n+'.glb').then(r=>r.arrayBuffer()),new Promise((ok,ko)=>TL.load('decorat/parc_'+n+'.jpg',ok,undefined,ko))]);
  tx.colorSpace=THREE.SRGBColorSpace;tx.anisotropy=8;tx.wrapS=tx.wrapT=THREE.ClampToEdgeWrapping;
  const gl=await new Promise((ok,ko)=>ld.parse(buf,'',ok,ko));const mat=new THREE.MeshBasicMaterial({map:tx,toneMapped:false});
@@ -4129,7 +4142,8 @@ async function loadDec(n){const [buf,tx]=await Promise.all([fetch('decorat/parc_
  gl.scene.traverse(o=>{if(!o.isMesh)return;const geo=o.geometry.clone();geo.applyMatrix4(o.matrixWorld);const pa=geo.attributes.position,uv=new Float32Array(pa.count*2);
   // UV = on cau el punt a la imatge vista des de la càmera del joc (no depèn de les UV del fitxer)
   for(let i=0;i<pa.count;i++){P.fromBufferAttribute(pa,i).project(cam);uv[i*2]=(P.x+1)/2;uv[i*2+1]=(P.y+1)/2;}
-  geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));const m=new THREE.Mesh(geo,mat);g.add(m);
+  geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));const nm=(o.name||'').replace(/_/g,' '),wt=WATER.test(nm);
+  const m=new THREE.Mesh(geo,wt?(/saltant/i.test(nm)?(mat.wf=mat.wf||waterMat(tx,1)):(mat.ww=mat.ww||waterMat(tx,0))):mat);g.add(m);
   const s=new THREE.Mesh(geo,shMat);s.receiveShadow=true;s.renderOrder=2;g.add(s);});
  DEC[n]=g;if(E3D.hd&&E3D.dn===n)E3D.build(E3D.hd,E3D.z);}
 // decorats sota demanda: només els del nivell que es juga (abans es baixaven tots 54 en obrir el joc, ~100 MB)
@@ -4289,7 +4303,7 @@ function lookAt(h,yaw,L){h.root.updateMatrixWorld(true);const hb=h.B.head;if(!hb
   const inv=LQ.clone().invert();b.quaternion.premultiply(inv.multiply(LQ2).multiply(LQ));b.updateMatrixWorld(true);}}
 function place(h,x,y,yaw,sc,yy){h.root.position.set(X(x),yy||0,Z(y));h.root.rotation.set(0,yaw||0,0);h.root.scale.setScalar(sc||1);}
 const V=new THREE.Vector3();
-E3D.render=(st,dt)=>{if(!E3D.ok||!STAT)return false;
+E3D.render=(st,dt)=>{if(!E3D.ok||!STAT)return false;WTU.value=performance.now()/1000%1000;
  aiguaT.offset.set((st.T*0.02)%1,(st.T*0.013)%1);
  for(const c of st.chars){const h=HM[c.id];if(!h)continue;h.root.visible=!!c.vis;if(!c.vis)continue;place(h,c.x,c.y,c.yaw,HS);h.play(c.clip,c.tok||0,c.ts,c.fade);h.mixer.update(dt);if(c.look&&c.look.w>0)lookAt(h,c.yaw,c.look);}
  for(const id of ['noia','noi'])if(!st.chars.some(c=>c.id===id&&c.vis)&&HM[id])HM[id].root.visible=false;
@@ -4321,7 +4335,7 @@ Promise.all(IDS.map(load)).then(()=>{E3D.ready=true;E3D.ok=true;}).catch(e=>{con
 (()=>{
 'use strict';
 // El parc dels gegants · Mira Arcade 2 · UTAC. Codi GPL-3.0-or-later.
-const VERSION='1.7.0';
+const VERSION='1.7.1';
 const {W,H,TH,KY,CH,OY,M,HS}=window.GV,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -4711,7 +4725,7 @@ function startHole(h){const hd=G.L.endless?G.L.holes[h]:G.L.holes[h];G.hi=h;G.hd
  G.eggOn=(G.L.egg&&h===1&&!G.eggTaken)||(G.L.endless&&G.end.n%4===2&&!G.eggTaken);G.callT=0;G.triT=0;
  // la parella entra caminant des de fora
  const st=G.ch;for(const w of ['p','r']){const b=G.balls[w];st[w].x=b.x-120;st[w].y=b.y+(w==='p'?40:90);st[w].clip='camina';}
- G.ple={x:hd.z===3?300:-999,dir:1,t:0,st:0};
+ const AQ=AIGUA[hd.design];G.ple=AQ?{x:lerp(AQ.x0,AQ.x1,Math.random()),dir:Math.random()<0.5?1:-1,t:0,st:0,aq:AQ}:null;
  if(window.E3D&&E3D.ok){E3D.build(hd,hd.z);if(E3D.want&&!G.L.endless)G.L.holes.forEach(E3D.want);}}
 const cap=()=>G.hd.par+3;
 function curBall(){return G.balls[G.turn];}
@@ -4882,6 +4896,11 @@ function pasTick(dt){const A=G.pas;A.t+=dt;const p=pasPos(),T=A.t,w=clamp(Math.m
   const q=A.P.L*A.sc/A.P.len*0.32/M,hx=p.x+A.dx*q,hy=p.y+A.dy*q;const to=angWrap(yawTo(hx-c.x,hy-c.y)-A.yaw0[k]);c.yaw=A.yaw0[k]+clamp(to,-0.9,0.9)*w;}
  if(T>=PAS_T+0.5){A.on=false;G.pas={on:false};G.hudT=0;beginTurn();}}
 
+// Marc (11-12-2026): el plesiosaure només neda on la pintura té aigua. Per a cada disseny (id de forats.json) amb mar pintat:
+// x0..x1 (on pot nedar), y (línia del joc pel mig de l'aigua), yy (alçada del cos: la superfície de l'aigua del decorat és opaca).
+// Buit fins que arribin les pintures noves amb mar (encàrrec 8): mentrestant no surt.
+const AIGUA={};
+
 // ---------- Escena de cada fotograma: què han de fer la parella, les boles i els animals
 function sceneState(dt){const hd=G.hd,E=window.E3D,st={T:G.ot,chars:[],balls:[],an:{}};
  for(const w of ['p','r']){if(w==='r'&&!S.rival)continue;const c=G.ch[w],k=w==='p'?ME():RV();st.chars.push({id:HERO[k].id,vis:true,x:c.x,y:c.y,yaw:c.yaw,clip:c.clip,tok:c.tok,ts:c.ts});}
@@ -4896,9 +4915,9 @@ function sceneState(dt){const hd=G.hd,E=window.E3D,st={T:G.ot,chars:[],balls:[],
  if(hd.steg){const p=stegPos(hd.steg,G.ot),per=TAU*Math.sqrt((hd.steg.a*hd.steg.a+hd.steg.b*hd.steg.b)/2);st.an.estegosaure={x:p[0],y:p[1],yaw:yawTo(Math.cos(p[2]),Math.sin(p[2])),sc:SSC,clip:'camina',ts:per/SPER*M/(0.5*SSC)*SP()};}
  if(hd.tri){const T=hd.tri;let off=0,clip='repos';if(hd.gateOpen){G.triT+=dt*SP();const sp=84;off=Math.min(240,G.triT*sp);clip=off<240?(T.dir>0?'camina':'recula'):'repos';}
   st.an.tricerataps={x:T.x,y:T.y+off*T.dir,yaw:0,sc:0.75,clip,ts:clip==='repos'?1:3*SP(),tok:clip==='repos'?2:1};}
- if(hd.z===3){const P=G.ple;P.t+=dt;const cyc=[['sura',9.6],['capbussa',2.4],['neda',3.0],['treu_cap',2.4]];if(P.t>cyc[P.st][1]){P.t=0;P.st=(P.st+1)%4;if(P.st===2)P.dir*=Math.random()<0.5?-1:1;}
-  if(P.st===0||P.st===2){P.x+=P.dir*dt*(P.st===2?60:22);if(P.x>1150){P.dir=-1;}if(P.x<130)P.dir=1;}
-  st.an.plesiosaure={x:P.x,y:6,yy:-1.0,yaw:P.dir*Math.PI/2,sc:1,clip:cyc[P.st][0],tok:P.st+10*Math.floor(G.t/30)};}
+ if(G.ple){const P=G.ple,AQ=P.aq;P.t+=dt;const cyc=[['sura',9.6],['capbussa',2.4],['neda',3.0],['treu_cap',2.4]];if(P.t>cyc[P.st][1]){P.t=0;P.st=(P.st+1)%4;if(P.st===2)P.dir*=Math.random()<0.5?-1:1;}
+  if(P.st===0||P.st===2){P.x+=P.dir*dt*(P.st===2?60:22);if(P.x>AQ.x1){P.dir=-1;}if(P.x<AQ.x0)P.dir=1;}
+  st.an.plesiosaure={x:P.x,y:AQ.y,yy:AQ.yy,yaw:P.dir*Math.PI/2,sc:1,clip:cyc[P.st][0],tok:P.st+10*Math.floor(G.t/30)};}
  if(G.pas&&G.pas.on){const A=G.pas,p=pasPos(),P=A.P;st.an[A.id]={x:p.x,y:p.y,yy:P.fly?P.fly:0,yaw:yawTo(A.dx,A.dy),sc:A.sc,clip:P.clip,tok:7,ts:A.ts};
   const q=P.L*A.sc/P.len*0.32/M;for(const c of st.chars)c.look={x:p.x+A.dx*q,y:p.y+A.dy*q,h:P.fly?P.fly:P.h*A.sc*0.8,w:A.w};}
  if(PS)st.an.pterosaure={x:PS.x,y:PS.y,yy:PS.yy,yaw:PS.yaw,sc:1,clip:PS.clip,tok:PS.tok,ts:SP()};
