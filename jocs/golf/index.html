@@ -4179,6 +4179,8 @@ const DECP={};const dnOf=hd=>hd&&hd.design!=null?String(hd.design+1).padStart(2,
 E3D.want=hd=>{const n=dnOf(hd);if(!n||!DECL.includes(n)||DECP[n])return;DECP[n]=loadDec(n).catch(e=>{console.error('decorat',n,e);DECP[n]=null;});};
 E3D.decReady=hd=>{const n=dnOf(hd);return !n||!DECL.includes(n)||!!DEC[n];};
 const IDS=['noia','noi','diplodoc','estegosaure','tricerataps','plesiosaure','pterosaure'];
+// dinosaures que només creuen la pista (12-12-2026): es carreguen després, d'un en un, sense fer esperar l'inici
+const IDS2=['plateosaure','iguanodont','maiasaura','titanosaure'];E3D.has=id=>!!HM[id];
 const LOOP={repos:1,camina:1,apunta:1,mira_bola:1,espera:1,escombra:1,pastura:1,gira:1,recula:1,neda:1,sura:1,vola:1,plana:1,baixa:1};
 const HM={};
 async function load(id){const b=await (await fetch('glb/'+id+'.glb')).arrayBuffer();window.LDONE();
@@ -4346,7 +4348,7 @@ E3D.render=(st,dt)=>{if(!E3D.ok||!STAT)return false;WTU.value=performance.now()/
  if(dyn.nest){dyn.nest[0].visible=!st.nestOn;dyn.nest[1].visible=!!st.nestOn;}
  if(dyn.gems&&st.gems)dyn.gems.forEach((m,i)=>{const q=st.gems[i];m.visible=!!(q&&q.vis);if(q){m.position.y=0.2+q.b*0.017;m.rotation.z=q.r||0;}});
  const A=st.an||{};
- for(const id of ['diplodoc','estegosaure','tricerataps','plesiosaure','pterosaure']){const h=HM[id],a=A[id];if(!h)continue;h.root.visible=!!a;if(!a)continue;
+ for(const id of ['diplodoc','estegosaure','tricerataps','plesiosaure','pterosaure','plateosaure','iguanodont','maiasaura','titanosaure']){const h=HM[id],a=A[id];if(!h)continue;h.root.visible=!!a;if(!a)continue;
   place(h,a.x,a.y,a.yaw,a.sc,a.yy!=null?a.yy:(id==='diplodoc'?-SLAB:0));
   if(a.t!=null){h.play(a.clip,0,0,0);h.cur.time=a.t%h.clips[a.clip].duration;h.mixer.update(0);}else{h.play(a.clip,a.tok||0,a.ts,a.fade);h.mixer.update(dt*(a.dts==null?1:a.dts));}}
  r.render(scene,cam);return true;};
@@ -4360,7 +4362,7 @@ E3D.lowq=on=>{PR=on?0.75:Math.min(1.5,window.devicePixelRatio||1);r.setPixelRati
 E3D.solo=(id,clip,tok,x,y,sc,dt,yaw)=>{if(!E3D.ok)return false;const was=STAT?STAT.visible:false;if(STAT)STAT.visible=false;for(const k in HM)HM[k].root.visible=false;balls.forEach(B=>{B.m.visible=B.s.visible=false;});
  const h=HM[id];h.root.visible=true;h.root.position.set(X(x),0,Z(y));h.root.rotation.set(0,yaw||0,0);h.root.scale.setScalar(sc);h.play(clip,tok);h.mixer.update(dt);
  const sm=r.shadowMap.enabled;r.shadowMap.enabled=false;r.render(scene,cam);r.shadowMap.enabled=sm;if(STAT)STAT.visible=was;h.root.visible=false;return true;};
-Promise.all(IDS.map(load)).then(()=>{E3D.ready=true;E3D.ok=true;}).catch(e=>{console.error('E3D',e);E3D.ready=true;E3D.ok=false;});
+Promise.all(IDS.map(load)).then(()=>{E3D.ready=true;E3D.ok=true;IDS2.reduce((p,id)=>p.then(()=>load(id)).catch(e=>console.warn('E3D',id,e)),Promise.resolve());}).catch(e=>{console.error('E3D',e);E3D.ready=true;E3D.ok=false;});
 })();
 
 </script>
@@ -4368,7 +4370,7 @@ Promise.all(IDS.map(load)).then(()=>{E3D.ready=true;E3D.ok=true;}).catch(e=>{con
 (()=>{
 'use strict';
 // El parc dels gegants · Mira Arcade 2 · UTAC. Codi GPL-3.0-or-later.
-const VERSION='1.7.5';
+const VERSION='1.8.0';
 const {W,H,TH,KY,CH,OY,M,HS}=window.GV,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -4905,10 +4907,11 @@ function pteroState(A){const t=A.t,fr=A.from,to=A.to,s=A.side,dir=Math.atan2(to[
 // ---------- Un dinosaure gran passa per davant (com a màxim un cop per nivell; 11-12-2026)
 // L: llargada al joc (m; la parella fa 2,5 m), len: llargada del model, v: velocitat del clip (m/s), w i h: amplada i alçada del model (m)
 const PAS={tricerataps:{L:10,len:3.6,v:0.469,w:1.36,h:1.67,clip:'camina'},estegosaure:{L:11,len:4,v:0.5,w:1.59,h:2.32,clip:'camina'},
- diplodoc:{L:16,len:7,v:0.463,w:1.47,h:2.51,clip:'camina'},pterosaure:{L:9,len:2.6,w:2.6,h:1.5,clip:'vola',fly:3.6}};
+ diplodoc:{L:16,len:7,v:0.463,w:1.47,h:2.51,clip:'camina'},
+ plateosaure:{L:8,len:3.4,v:0.672,w:0.79,h:1.95,clip:'camina'},iguanodont:{L:10,len:4,v:0.5,w:1.12,h:1.67,clip:'camina'},maiasaura:{L:9,len:3.8,v:0.464,w:1.09,h:1.46,clip:'camina'},titanosaure:{L:13,len:6,v:0.536,w:1.93,h:3.11,clip:'camina'},pterosaure:{L:9,len:2.6,w:2.6,h:1.5,clip:'vola',fly:3.6}};
 const PAS_T=9.4;
 function pasStart(){if(!(window.E3D&&E3D.ok)||G.state!=='play'||G.pteroA||G.roulette)return false;const hd=G.hd;
- const ids=Object.keys(PAS).filter(id=>!(id==='tricerataps'&&hd.tri)&&!(id==='estegosaure'&&hd.steg)&&!(id==='diplodoc'&&hd.dip));
+ const ids=Object.keys(PAS).filter(id=>!(id==='tricerataps'&&hd.tri)&&!(id==='estegosaure'&&hd.steg)&&!(id==='diplodoc'&&hd.dip)&&(!E3D.has||E3D.has(id)));
  const ppl=['p','r'].filter(w=>w==='p'||S.rival).map(w=>G.ch[w]);const cosT=Math.cos(TH),yT=(0-OY)/KY,yB=(H-OY)/KY;
  const fz=new URLSearchParams(location.search).get('pas');
  // Marc (11-12-2026): en qualsevol direcció i per qualsevol lloc: recta a l'atzar que passa per un punt a l'atzar de la pantalla
