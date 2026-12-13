@@ -4092,7 +4092,8 @@ const cFill=new THREE.DirectionalLight(0xf3f7ff,LB.fi),cRim=new THREE.Directiona
 scene.add(cFill,cRim);
 // ---------- textures i peces pintades
 const TL=new THREE.TextureLoader(),TX={},IM=window.IMETA||{};
-function tex(n,rep){if(TX[n])return TX[n];LDQ.n++;const t=TL.load('img/'+n,()=>LDQ.d++,undefined,()=>LDQ.d++);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;if(rep){t.wrapS=t.wrapT=THREE.RepeatWrapping;}TX[n]=t;return t;}
+let TXW=0;E3D.texWait=()=>TXW;
+function tex(n,rep){if(TX[n])return TX[n];LDQ.n++;TXW++;const t=TL.load('img/'+n,()=>{LDQ.d++;TXW--},undefined,()=>{LDQ.d++;TXW--});t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;if(rep){t.wrapS=t.wrapT=THREE.RepeatWrapping;}TX[n]=t;return t;}
 const SMAT={};
 function smat(n){if(SMAT[n])return SMAT[n];return SMAT[n]=new THREE.MeshBasicMaterial({map:tex(n+'.webp'),transparent:true,alphaTest:0.35,toneMapped:false,side:THREE.DoubleSide,depthWrite:true});}
 const PLANE=new THREE.PlaneGeometry(1,1);PLANE.translate(0,0.5,0);
@@ -4178,6 +4179,10 @@ async function loadDec(n){const [buf,tx]=await Promise.all([fetch('decorat/parc_
 const DECP={};const dnOf=hd=>hd&&hd.design!=null?String(hd.design+1).padStart(2,'0'):null;
 E3D.want=hd=>{const n=dnOf(hd);if(!n||!DECL.includes(n)||DECP[n])return;DECP[n]=loadDec(n).catch(e=>{console.error('decorat',n,e);DECP[n]=null;});};
 E3D.decReady=hd=>{const n=dnOf(hd);return !n||!DECL.includes(n)||!!DEC[n];};
+// càrrega del nivell sencer (Marc, 13-12-2026): el decorat ja és a l'escena, les textures de cada forat demanades i els shaders compilats
+E3D.shown=hd=>{const n=dnOf(hd);return !n||!DECL.includes(n)||E3D.decor===n;};
+E3D.pre=hd=>{smat('bandera');smat('gemma');(hd.eggs||[]).forEach((e,i)=>smat('ou_'+(i%3)));if(hd.nest){smat('niu_0');smat('niu_1');}if(hd.wind){const k=Math.abs(hd.wind[0])<30?1:hd.wind[0]<0?0:2;smat('vent_'+k);}};
+E3D.warm=st=>{try{r.compile(scene,cam);}catch(e){}E3D.render(st,0);};
 const IDS=['noia','noi','diplodoc','estegosaure','tricerataps','plesiosaure','pterosaure'];
 // dinosaures que només creuen la pista (12-12-2026): es carreguen després, d'un en un, sense fer esperar l'inici
 const IDS2=['plateosaure','iguanodont','maiasaura','titanosaure'];E3D.has=id=>!!HM[id];
@@ -4370,7 +4375,7 @@ Promise.all(IDS.map(load)).then(()=>{E3D.ready=true;E3D.ok=true;IDS2.reduce((p,i
 (()=>{
 'use strict';
 // El parc dels gegants · Mira Arcade 2 · UTAC. Codi GPL-3.0-or-later.
-const VERSION='1.8.1';
+const VERSION='1.8.2';
 const {W,H,TH,KY,CH,OY,M,HS}=window.GV,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -4761,7 +4766,16 @@ function startHole(h){const hd=G.L.endless?G.L.holes[h]:G.L.holes[h];G.hi=h;G.hd
  // la parella entra caminant des de fora
  const st=G.ch;for(const w of ['p','r']){const b=G.balls[w];st[w].x=b.x-120;st[w].y=b.y+(w==='p'?40:90);st[w].clip='camina';}
  const AQ=AIGUA[hd.design];G.ple=AQ?{x:lerp(AQ.x0,AQ.x1,Math.random()),dir:Math.random()<0.5?1:-1,t:0,st:0,aq:AQ}:null;
- if(window.E3D&&E3D.ok){E3D.build(hd,hd.z);if(E3D.want&&!G.L.endless)G.L.holes.forEach(E3D.want);}}
+ if(window.E3D&&E3D.ok){E3D.build(hd,hd.z);if(E3D.want&&!G.L.endless)G.L.holes.forEach(E3D.want);if(E3D.want&&G.L.endless){const nx=endHole(G.end.n+1);E3D.want(nx);if(E3D.pre)E3D.pre(nx);}
+  if(E3D.pre)lvHoles().forEach(E3D.pre);if(h===0||!E3D.decReady(hd))G.lw={t:0,p:0,w:0};}
+ musFetch('z'+(hd.z+1));}
+// càrrega del nivell (Marc, 13-12-2026): l'escena queda amagada darrere la barra fins que tots els forats del nivell (decorat, textures, música) són a punt
+function lvHoles(){return G.L.endless?[G.hd]:G.L.holes;}
+function lvParts(){const E=window.E3D;if(!E||!E.ok||!E.decReady)return 1;const hs=lvHoles(),mk='z'+(G.hd.z+1);let d=0;for(const h of hs)if(E.decReady(h))d++;
+ const q=E.texWait&&E.texWait()>0?0:1,m=!AC||MB[mk]||MFAIL[mk]||!(window.MUSF||{})[mk]||(G.lw&&G.lw.t>8)?1:0;return (d+q+m)/(hs.length+2);}
+function lvTick(dt){const L=G.lw,E=window.E3D;L.t+=dt;G.phaseT=0;if(!E||!E.ok){G.lw=null;return;}
+ const r=lvParts(),ok=(r>=1&&E.shown(G.hd))||L.t>25;L.p=Math.min(L.p+dt*1.5,ok?1:Math.max(L.p,r*0.92));
+ if(ok){L.w++;if(L.w===1)E.warm(sceneState(0));else if(L.w>=3&&L.p>=1)G.lw=null;}}
 const cap=()=>G.hd.par+3;
 function curBall(){return G.balls[G.turn];}
 // ---------- Cop lliure (Marc, 11-12-2026): la direcció és on es manté la mirada i la força, un punt d'una barra
@@ -4823,7 +4837,7 @@ function SP(){return SPEEDS[S.speed]}
 function green(f){// amb temps: el botó s'encén si la bola trobaria el pas obert en acabar la fixació i el cop
  if(!hasMoving(G.hd)||G.ghost)return true;const b=G.balls.p,key='f'+f;const rem=S.dwell*(1-Dw.p(key));
  const r=sim(G.hd,b.x,b.y,shotAng(),FORCES[f].v,G.ot+rem*SP()+SWG,{noPath:true});return !r.hitMoving&&!r.splash;}
-function update(dt){if(!G)return;const wdt=dt*SP();G.t+=dt;G.ot+=wdt;G.phaseT+=dt;
+function update(dt){if(!G)return;if(G.lw){lvTick(dt);return;}const wdt=dt*SP();G.t+=dt;G.ot+=wdt;G.phaseT+=dt;
  for(const f of G.fx)f.t+=dt;G.fx=G.fx.filter(f=>f.t<1.8);
  for(const p of G.parts){p.t+=dt;p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;}G.parts=G.parts.filter(p=>p.t<p.l);
  const hd=G.hd;if(hd.gateOpen){hd.gateAnim=Math.min(1,(hd.gateAnim||0)+wdt/2.6);}if(G.callT>0)G.callT-=dt;
@@ -5035,7 +5049,7 @@ function previewPath(r,col,alpha){const pa=r.path;let lim=pa.length;if(S.line===
  const e=pa[lim-1];if(lim===pa.length){if(r.holed){ctx.fillStyle=GOLD;star(e[0],PY(e[1])-22,14);}else if(r.splash){txt('aigua',e[0],PY(e[1])-18,16,'#bfe9ff');}else{ctx.strokeStyle=col;ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(e[0],PY(e[1]),14,10,0,0,TAU);ctx.stroke();}}
  ctx.restore();}
 const cacheP={};function memoSim(key,fn){const c=cacheP[key];if(c&&c.t===Math.round(G.ot*8)&&c.h===G.hd)return c.r;const r=fn();cacheP[key]={t:Math.round(G.ot*8),r,h:G.hd};return r;}
-function drawPlay(dt){const hd=G.hd,B=G.balls;drawWorld(dt);
+function drawPlay(dt){if(G.lw){drawLvLoad();return;}const hd=G.hd,B=G.balls;drawWorld(dt);
  const T0=G.ot+SWG;
  // previsions
  const FR=FREE();
@@ -5129,6 +5143,11 @@ function drawLoad(dt){LDT+=dt;if(!cover(PORTA)){ctx.fillStyle='#1d2a1a';ctx.fill
  otxt(F('Carregant… {n} %',{n:Math.round(p*100)}),640,y+54,22,CRM);
  if(loaded()||LDT>60){screen='map';pickTo='map';
   if(Q.get('lv')){if(!S.hero)S.hero='a';startLevel(clamp(+Q.get('lv')-1,0,NLV-1));}else if(Q.get('endless')==='1'){if(!S.hero)S.hero='a';startLevel(0,{endless:0});}else if(Q.get('tut')==='1')tutStart(false);else if(Q.get('scr'))screen=Q.get('scr');}}
+function drawLvLoad(){const L=G.lw,Z=ZONES[G.hd.z];if(!cover(PORTA)){ctx.fillStyle='#1d2a1a';ctx.fillRect(0,0,W,H);}
+ otxt('EL PARC DELS GEGANTS',640,80,70,CRM,'A',1100);otxt(G.L.endless?TL('Sense fi'):F('Nivell {n}',{n:G.ix+1})+' · '+TL(Z.name),640,560,34,GOLD,'A',1000);
+ const p=L.p,w=560,x=640-w/2,y=622;ctx.fillStyle='rgba(20,30,14,.65)';ctx.beginPath();ctx.roundRect(x,y,w,22,11);ctx.fill();
+ const g=ctx.createLinearGradient(x,0,x+w,0);g.addColorStop(0,'#ff7a59');g.addColorStop(1,'#2fb8b0');ctx.fillStyle=g;ctx.beginPath();ctx.roundRect(x,y,Math.max(22,w*p),22,11);ctx.fill();
+ otxt(F('Carregant… {n} %',{n:Math.round(p*100)}),640,y+54,22,CRM);}
 // tria: la noia a l'esquerra i el noi a la dreta de la imatge
 let pickTo='map';
 const PICK={a:470,b:800};
@@ -5139,14 +5158,15 @@ function drawPick(){if(!cover(TRIA))bg(null,0);ctx.fillStyle='rgba(20,30,14,.1)'
   if(p>0){ctx.beginPath();ctx.roundRect(x-140,y-280,280,560,28);ctx.clip();ctx.fillStyle='rgba(255,214,90,.3)';ctx.fillRect(x-140,y+280-560*p,280,560*p);}ctx.restore();
   ctx.fillStyle=on?c:'rgba(30,44,20,.9)';ctx.beginPath();ctx.roundRect(x-110,y+232,220,52,18);ctx.fill();txt(HERO[k].n,x,y+259,30,on?INK:CRM,undefined,'A',200);}
  panel(240,640,800,66,0.88);otxt('Tria qui juga',640,660,28,GOLD,'A',760);txt('L\'altre serà el teu rival al recorregut',640,690,19,CRM,undefined,undefined,760);}
-// mapa del parc: 18 placetes, tres per zona, d'esquerra a dreta
-const SPOT=[[38,440],[103,327],[173,245],[249,243],[318,302],[385,410],[461,414],[524,332],[590,261],[665,261],[738,334],[808,448],[886,446],[953,358],[1017,281],[1092,282],[1164,363],[1236,431]];
-function lvButton(i){const[x0,y]=SPOT[i],x=clamp(x0,50,1230),un=unlocked(i),st=PROG.stars[i]||0,duel=i%3===2,id='lv'+i,r=44;
+// mapa del parc: 18 placetes, una columna de tres per zona, en zig-zag d'esquerra a dreta (Marc, 13-12-2026: botons més grans i sense trepitjar-se;
+// radi 60 i, com a mínim, 20 px d'aire entre dos botons fins i tot amb el de la mirada engrandit)
+const LVR=60,SPOT=[];for(let z=0;z<6;z++)for(let k=0;k<3;k++){const row=z%2?k:2-k;SPOT.push([128+z*205+(row===1?(z%2?-22:22):0),222+row*150]);}
+function lvButton(i){const[x,y]=SPOT[i],un=unlocked(i),st=PROG.stars[i]||0,duel=i%3===2,id='lv'+i,r=LVR;
  Dw.add({id,x,y,r,disabled:!un,go:()=>{SND.click();if(i===0&&TUT&&!TUT.seen())tutStart(true);else if(!S.hero){pickTo=()=>startLevel(i);screen='pick';}else startLevel(i)}});const f=Dw.focus===id&&un,p=Dw.p(id);
  ctx.save();ctx.translate(x,y);if(f)ctx.scale(1.08,1.08);ctx.globalAlpha=un?1:0.8;ctx.fillStyle=f?'#4f7a2e':duel?'rgba(110,60,20,.95)':'rgba(30,44,20,.92)';ctx.strokeStyle=duel?'#ffd43b':GOLD;ctx.lineWidth=duel?5:3;
  ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fill();ctx.stroke();
  if(p>0&&un){ctx.save();ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.clip();ctx.fillStyle='rgba(255,214,90,.5)';ctx.fillRect(-r,r-2*r*p,2*r,2*r*p);ctx.restore();}
- if(un){txt(String(i+1),0,-10,32,CRM,undefined,'A');for(let k=0;k<3;k++)txt('★',-17+k*17,22,17,k<st?'#ffd43b':'rgba(255,255,255,.3)');}else{padlock(0,-7,30);txt(String(i+1),0,28,16,PALE);}
+ if(un){txt(String(i+1),0,-13,44,CRM,undefined,'A');for(let k=0;k<3;k++)txt('★',-23+k*23,30,23,k<st?'#ffd43b':'rgba(255,255,255,.3)');}else{padlock(0,-10,40);txt(String(i+1),0,38,21,PALE);}
  ctx.restore();}
 function drawMap(){if(!cover(MAPA))bg(null,0);ctx.fillStyle='rgba(20,30,14,.08)';ctx.fillRect(0,0,W,H);
  otxt('EL PARC DELS GEGANTS',640,36,40,CRM,'A',620);otxt('★ '+totStars()+' / '+NLV*3+'   ·   ',600,74,22,'#ffd43b');spr('gemma',690,74,22);otxt(String(PROG.gems||0),726,74,22,'#ffb3d6');
@@ -5253,7 +5273,7 @@ function autoPlay(dt){let tx=640,ty=120;
 // ---------- Bucle
 let last=performance.now(),slowF=0,slowT=0,lowq=false;
 function frame(t){const real=(t-last)/1000;let dt=Math.min(window.__DT||0.05,real)*FAST;last=t;now+=dt;
- if(screen==='play'&&!lowq&&window.E3D&&E3D.ok){slowT+=real;slowF+=real>0.045?1:0;if(slowT>4){if(slowF/Math.max(1,slowT*30)>0.5){lowq=true;E3D.lowq(true);}slowT=0;slowF=0;}}
+ if(screen==='play'&&!(G&&G.lw)&&!lowq&&window.E3D&&E3D.ok){slowT+=real;slowF+=real>0.045?1:0;if(slowT>4){if(slowF/Math.max(1,slowT*30)>0.5){lowq=true;E3D.lowq(true);}slowT=0;slowF=0;}}
  if(AU())autoPlay(dt);else{const k=1-Math.exp(-dt*([22,10,4.5][S.smooth]||10));gz.x+=(gz.rx-gz.x)*k;gz.y+=(gz.ry-gz.y)*k;}
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#1d2a1a';ctx.fillRect(0,0,cv.width,cv.height);ctx.translate(offX,offY);ctx.scale(scale,scale);ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
  Dw.begin();
