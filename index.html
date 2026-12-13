@@ -149,6 +149,7 @@ body.game #cur{display:none!important}
 /* ---------- portada il·lustrada i menú amb marcs (0.18.1, 13-12-2026) ---------- */
 #start{background:#1a0d1c var(--portada,none) center/cover no-repeat;justify-content:flex-end;gap:clamp(12px,2.6vh,28px);padding-bottom:clamp(60px,7.2vh,78px)}
 #start::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgba(20,8,24,0) 55%,rgba(20,8,24,.35) 72%,rgba(20,8,24,.75) 100%)}
+#start::after{content:"";position:absolute;inset:0;pointer-events:none;background:var(--ptitol,none) center/cover no-repeat}
 #start>.subt,#start>.go,#start>.fsck,#start>.hint,#start>.langs,#start>.utac{position:relative;z-index:1}
 #start .logo{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #start .subt{color:#fff3e0;font-weight:600;text-shadow:0 2px 10px rgba(0,0,0,.85),0 0 2px #000}
@@ -168,8 +169,9 @@ body.game #cur{display:none!important}
 .card .nm{font-size:clamp(14px,1.12vw,22px)}
 .card .badge.ok{display:none}
 @media (max-width:900px),(max-aspect-ratio:1/1){
- #start{background-size:100% auto;background-position:top center;justify-content:flex-start;padding-top:calc(56.25vw + 22px);padding-bottom:96px}
- #start::before{display:none}
+ #start{background-size:cover;background-position:center 30%;justify-content:flex-end;padding-top:calc(4vw + 94vw / var(--par,2.4) + 26px);padding-bottom:124px}
+ #start::before{background:linear-gradient(to bottom,rgba(20,8,24,0) 0%,rgba(20,8,24,.1) 35%,rgba(20,8,24,.75) 70%,rgba(20,8,24,.85) 100%)}
+ #start::after{inset:4vw 3vw auto 3vw;aspect-ratio:var(--par,2.4);background:var(--ptitolm,none) center/contain no-repeat;filter:drop-shadow(0 6px 18px rgba(0,0,0,.55))}
  #sndoff{bottom:54px}
  .grid{padding:0 10px;gap:26px}
  .col{gap:26px}
@@ -264,7 +266,7 @@ fr:{sub:'15 jeux à jouer avec le regard',start:'Commencer',startHint:'Clique su
 'use strict';
 const VERSION='0.19.0',VDATE='13-12-2026';
 // portada a l'atzar (A panorama, B la colla, D la fira), sense repetir la de l'última visita
-(()=>{const P=['A','B','D'];let k=P[Math.floor(Math.random()*P.length)];try{const l=localStorage.getItem('ma2_portada');if(k===l)k=P[(P.indexOf(k)+1+Math.floor(Math.random()*(P.length-1)))%P.length];localStorage.setItem('ma2_portada',k)}catch(e){}document.documentElement.style.setProperty('--portada','url(portades/'+k+'.webp?v='+VERSION+')')})();
+(()=>{const P=['A','B','D'];let k=P[Math.floor(Math.random()*P.length)];try{const l=localStorage.getItem('ma2_portada');if(k===l)k=P[(P.indexOf(k)+1+Math.floor(Math.random()*(P.length-1)))%P.length];localStorage.setItem('ma2_portada',k)}catch(e){}const PAR={A:2.45,B:2.096,D:3.639},ds=document.documentElement.style,u=n=>'url(portades/'+n+'.webp?v='+VERSION+')';ds.setProperty('--portada',u(k));ds.setProperty('--ptitol',u(k+'_t'));ds.setProperty('--ptitolm',u(k+'_tm'));ds.setProperty('--par',PAR[k])})();
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const Q=new URLSearchParams(location.search),AUTO=Q.get('auto')==='1';
 // ---------- configuració compartida
