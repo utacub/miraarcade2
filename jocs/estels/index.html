@@ -4148,7 +4148,7 @@ E3D.lowq=on=>{PR=on?1:Math.min(2,Math.max(1,(window.devicePixelRatio||1)*1.25));
 (()=>{
 'use strict';
 // Pluja d'estels · Mira Arcade 2 · UTAC. Codi GPL-3.0-or-later.
-const VERSION='1.1.0';
+const VERSION='1.2.0';
 const W=1280,H=720,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
@@ -4376,6 +4376,239 @@ function plate(x,y,w,h,k){const im=SPR[k||'placa_a'];if(!IOK(im)){panel(x,y,w,h)
  ctx.drawImage(im,0,0,cs,sh,x,y,cd,h);ctx.drawImage(im,cs,0,sw-2*cs,sh,x+cd-0.5,y,w-2*cd+1,h);ctx.drawImage(im,sw-cs,0,cs,sh,x+w-cd,y,cd,h);}
 function starI(x,y,w,on,gold){if(!spr(on?(gold?'star_2':'star_1'):'star_0',x,y,w)){ctx.fillStyle=on?GOLD:'rgba(255,255,255,.3)';ctx.beginPath();for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,rr=k%2?w*0.22:w*0.5;ctx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr);}ctx.closePath();ctx.fill();}}
 
+// ---------- Focs d'artifici amb model físic (1.2)
+// Model de Zohdi (2016, Proc. R. Soc. A 472, 20150720): la càrrega d'obertura dona a tots els estels la mateixa velocitat, en totes les direccions de l'espai.
+// Després cada estel frena pel fregament de l'aire (proporcional al quadrat de la velocitat respecte del vent, coeficient 0,5), cau per la gravetat
+// i es consumeix mentre crema: com que es fa petit, cada cop frena més. El que es veu és una esfera projectada, i per això hi ha més estels a la vora.
+// Escala: 6 px per metre (carcassa petita de coet, d'uns 14 m de radi). Colors: els de les sals metàl·liques reals (Lancaster, 2012, Education in Chemistry).
+// De nit es veu la llum dels estels; de dia, les espurnes i el fum de colors que deixen.
+const FW=(()=>{
+ const GR=60,VF=5.5,LF=0.39,CRACK=1,STROBE=2,GLIT=4;
+ // llum de nit · fum de dia
+ const FC={ver:['#ff5a4d','#ea4338'],  // estronci
+  tar:['#ff9a3d','#f27d1e'],           // calci
+  gro:['#ffd84a','#f0b70c'],           // sodi
+  verd:['#62f28a','#43c05c'],          // bari
+  tur:['#3fe6d2','#16b4a4'],           // bari i coure
+  bla:['#5fa8ff','#2f74e6'],           // coure
+  vio:['#b88cff','#8f60ea'],           // estronci i coure
+  ros:['#ff6fae','#f04a92'],           // estronci
+  or:['#ffc46a','#d2a05a'],            // carbó i ferro: espurnes daurades
+  arg:['#ffeccc','#e6dfd2']};          // titani i alumini: espurnes de plata (mai blanc pur)
+ const PALS=['ver or arg','verd vio or','bla arg ros','ros tur or','tar verd arg','vio gro tur','tur or ros','gro ros bla','bla tar arg','ver arg gro','verd gro ros','ros vio arg','tar bla or','tur vio gro'].map(s=>s.split(' '));
+ const WINDZ=[8,-10,12,30,-14];
+ const FQ=Q.get('fq'),DBG=+Q.get('fwx')||0;
+ let bursts=[],sparks={},nsp=0,deb=[],pq=[],puffs=[],night=1,wind=0,q=0,ql=FQ==='low'?3:0,idle=9,smk=9,tB=0,fr=0,fall=0,canDiff=false,idleMs=16.7,actN=0,actSlow=0,hold=0;
+ let LA=null,LB=null,BL=null,SA=null,SB=null;
+ const DOT={};
+ function dot(col){if(DOT[col])return DOT[col];const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d'),g=x.createRadialGradient(16,16,0,16,16,16),n=parseInt(col.slice(1),16),rgb=(n>>16)+','+((n>>8)&255)+','+(n&255);
+  g.addColorStop(0,'rgba('+rgb+',1)');g.addColorStop(0.5,'rgba('+rgb+',.55)');g.addColorStop(1,'rgba('+rgb+',0)');x.fillStyle=g;x.fillRect(0,0,32,32);return DOT[col]=c;}
+ const mixc=(a,b,u)=>{const p=parseInt(a.slice(1),16),r=parseInt(b.slice(1),16),f=s=>Math.round(((p>>s)&255)*(1-u)+((r>>s)&255)*u);return '#'+((1<<24)|(f(16)<<16)|(f(8)<<8)|f(0)).toString(16).slice(1);};
+ const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return{c,x:c.getContext('2d'),w,h};};
+
+ function clearA(){const x=LA.x;x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,LA.w,LA.h);x.setTransform(q,0,0,q,0,0);}
+ function black(L){const x=L.x;x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='source-over';x.globalAlpha=1;x.fillStyle='#000';x.fillRect(0,0,L.w,L.h);x.setTransform(q,0,0,q,0,0);}
+ function layers(){const want=ql>=2||(DBG&2)?1:clamp(Math.round(scale*dpr*2)/2,1,1.5);if(LA&&want===q)return;q=want;
+  LA=mk(Math.round(W*q),Math.round(H*q));LB=mk(LA.w,LA.h);BL=mk(W/4,H/4);
+  for(const L of [LA,LB])L.x.lineCap='round';black(LB);clearA();
+  LB.x.globalCompositeOperation='difference';canDiff=LB.x.globalCompositeOperation==='difference';LB.x.globalCompositeOperation='source-over';
+  if(!SA){SA=mk(W/2,H/2);SB=mk(W/2,H/2);}}
+ const count=()=>{let n=nsp*0.4;for(const b of bursts)n+=b.alive;return n;};
+
+ // ----- estels
+ function rotm(){const a=rnd(0,TAU),cb=rnd(-1,1),sb=Math.sqrt(1-cb*cb),c=rnd(0,TAU),ca=Math.cos(a),sa=Math.sin(a),cc=Math.cos(c),sc=Math.sin(c);
+  return[ca*cc-sa*cb*sc,-ca*sc-sa*cb*cc,sa*sb,sa*cc+ca*cb*sc,-sa*sc+ca*cb*cc,-ca*sb,sb*sc,sb*cc,cb];}
+ function star(b,dx,dy,dz,v,o,x,y,ivx,ivy,ivz){const s={x:x==null?b.x:x,y:y==null?b.y:y,px:0,py:0,vx:dx*v+(ivx||0),vy:dy*v+(ivy||0),vz:dz*v+(ivz||0),k:1/((o.lf||LF)*b.R),be:o.be==null?0.62:o.be,
+   life:(o.life||1.25)*(1+(Math.random()-0.5)*(o.lv==null?0.16:o.lv)),t:0,ci:o.ci||0,tr:o.tr?1:0,sp:o.sp||0,fl:o.fl||0,ph:Math.random(),fr:o.fr||4,ev:o.ev||0,et:o.et?o.et*(1+(Math.random()-0.5)*(o.ej==null?0.12:o.ej)):0,cct:o.cct||0,cci:o.cci||0,sc:0,dead:0};
+  s.px=s.x;s.py=s.y;if(o.w)b.wd[s.ci]=o.w;b.st.push(s);b.alive++;return s;}
+ // esfera: punts ben repartits (espiral de Fibonacci) amb una mica de desordre, girada a l'atzar; tots surten a la mateixa velocitat
+ function sphere(b,n,o,x,y,ivx,ivy,ivz){n=Math.max(4,Math.round(n));const M=rotm(),V=(o.v||1)*VF*b.R,jit=o.jit==null?0.09:o.jit,ja=1.2/Math.sqrt(n);
+  for(let i=0;i<n;i++){const z=clamp(1-2*(i+0.5)/n+rnd(-ja,ja)*0.5,-1,1),r=Math.sqrt(1-z*z),a=i*2.399963+rnd(-ja,ja),dx=r*Math.cos(a),dy=r*Math.sin(a);
+   const s=star(b,M[0]*dx+M[1]*dy+M[2]*z,M[3]*dx+M[4]*dy+M[5]*z,M[6]*dx+M[7]*dy+M[8]*z,V*(1+rnd(-jit,jit)),o,x,y,ivx,ivy,ivz);
+   if(o.alt)s.ci=i%2?o.alt:s.ci;}}
+ // anell: els estels van col·locats en un pla dins de la carcassa; inclinat respecte de qui mira es veu com una el·lipse
+ function ring(b,n,o){n=Math.max(6,Math.round(n));const inc=o.inc==null?rnd(0.15,0.95):o.inc,rot=o.rot==null?rnd(0,TAU):o.rot,ci=Math.cos(inc),si=Math.sin(inc),cr=Math.cos(rot),sr=Math.sin(rot),V=(o.v||1)*VF*b.R,a0=rnd(0,TAU);
+  for(let i=0;i<n;i++){const a=a0+i/n*TAU,u=Math.cos(a),w=Math.sin(a)*ci;star(b,u*cr-w*sr,u*sr+w*cr,Math.sin(a)*si,V*(1+rnd(-0.03,0.03)),o);}}
+ // figura plana (cor, estrella, espiral): cada estel surt amb la velocitat que el porta al seu lloc de la figura al cap de 0,6 s
+ function pattern(b,pts,o){const L=LF*b.R,inc=rnd(0,0.3),rot=o.rot||0,ci=Math.cos(inc),si=Math.sin(inc),cr=Math.cos(rot),sr=Math.sin(rot);
+  for(const p of pts){const rho=Math.hypot(p[0],p[1])||0.001,v=L*(Math.exp(rho*b.R*(o.sz||1)/L)-1)/0.6,ux=p[0]/rho,uy=p[1]/rho*ci;star(b,ux*cr-uy*sr,ux*sr+uy*cr,p[1]/rho*si,v*(1+rnd(-0.02,0.02)),o);}}
+ function spark(x,y,vx,vy,life,col,s){if(nsp>1500)return;(sparks[col]||(sparks[col]=[])).push({x,y,vx,vy,t:0,life,s:s||1.5});nsp++;}
+
+ // ----- tipus de carcassa
+ const T={
+  // peònia: esfera d'estels de color que cremen sense deixar cua
+  peonia(b,m){sphere(b,92*m,{life:1.2});if(Math.random()<0.6)sphere(b,26*m,{v:0.46,ci:1,life:1.05});},
+  // crisantem: com la peònia, però cada estel deixa una cua d'espurnes
+  crisantem(b,m){sphere(b,76*m,{life:1.3,tr:1,sp:7});b.ta[0]=0.5;b.tg[0]=0.55;if(Math.random()<0.55)sphere(b,24*m,{v:0.45,ci:1,life:1.0});},
+  // dàlia: menys estels, més grossos i de dos colors
+  dalia(b,m){sphere(b,34*m,{life:1.35,w:3.5,tr:1,sp:3,v:1.03,alt:1});b.wd[1]=3.5;b.ta[0]=b.ta[1]=0.35;},
+  // salze: estels de carbó que cremen molta estona i cauen deixant cues llargues daurades
+  salze(b,m){b.pal=['or','arg',b.pal[0]];sphere(b,58*m,{v:0.6,lf:0.6,be:0.3,life:2.3,tr:1,sp:9,fl:GLIT});b.ta[0]=0.9;},
+  // corona daurada (kamuro): salze molt dens, amb la punta de cada cua d'un altre color
+  corona(b,m){b.pal=['or',b.pal[0],'arg'];sphere(b,104*m,{v:0.66,lf:0.55,be:0.3,life:2.0,tr:1,sp:5,fl:GLIT,cct:1.62,cci:1,w:1.9});b.ta[0]=0.8;b.ta[1]=0.5;},
+  // palmera: pocs cometes grossos amb una cua gruixuda, i uns «cocos» que espeteguen al mig
+  palmera(b,m){b.pal=[Math.random()<0.6?'or':b.pal[0],b.pal[1],'arg'];sphere(b,Math.max(7,10*m),{v:0.6,lf:0.5,be:0.3,life:1.6,w:4.2,tr:1,sp:36,jit:0.14});b.ta[0]=1;b.tw[0]=3.4;sphere(b,16*m,{v:0.3,ci:1,life:0.85,lv:0.5,fl:CRACK});},
+  // anell amb pistil
+  anell(b,m){ring(b,46*m,{life:1.25});sphere(b,30*m,{v:0.42,ci:1,life:1.05});},
+  // saturn: una esfera petita envoltada d'un anell
+  saturn(b,m){const inc=rnd(0.9,1.25),rot=rnd(-0.5,0.5);sphere(b,54*m,{v:0.6,life:1.15});ring(b,44*m,{ci:1,life:1.3,inc,rot});},
+  // dos anells concèntrics
+  anells(b,m){const inc=rnd(0.1,0.7),rot=rnd(0,TAU);ring(b,46*m,{life:1.3,inc,rot});ring(b,32*m,{v:0.62,ci:1,life:1.2,inc,rot});sphere(b,10*m,{v:0.2,ci:2,life:0.9,fl:STROBE});},
+  // creueta: cada estel es parteix en quatre que surten en creu
+  creueta(b,m){sphere(b,22*m,{v:0.84,life:0.9,w:3,tr:1,sp:5,ev:1,et:0.4,jit:0.05});b.ta[0]=0.45;},
+  // estroboscòpic: estels de magnali que s'encenen i s'apaguen
+  estrobo(b,m){sphere(b,82*m,{v:0.95,life:1.9,be:0.45,fl:STROBE,alt:2,w:2.8});b.wd[2]=2.8;},
+  // espetec (ous de drac): cada estel acaba amb un petit esclat d'espurnes
+  espetec(b,m){b.pal=['or',b.pal[0],'arg'];sphere(b,62*m,{life:1.0,lv:0.55,tr:1,sp:4,fl:CRACK});b.ta[0]=0.4;sphere(b,26*m,{v:0.5,ci:1,life:1.0});},
+  // estels de dues capes: canvien de color tots alhora
+  canvi(b,m){sphere(b,88*m,{life:1.45,cct:0.5,cci:1,tr:1,sp:2});b.ta[0]=b.ta[1]=0.3;sphere(b,24*m,{v:0.45,ci:2,life:1.1});},
+  // mil flors: estels petits que s'obren en una floreta cada un
+  milflors(b,m){sphere(b,30*m,{v:0.98,life:0.9,w:1.6,ci:2,ev:2,et:0.42,ej:0.55});},
+  // ram: carcassa de carcasses
+  ram(b,m){sphere(b,7,{v:0.62,lf:0.9,be:0.1,life:0.9,w:2.6,ci:2,tr:1,sp:10,ev:3,et:0.36,ej:0.3,jit:0.2});b.ta[2]=0.6;b.m=m;},
+  cor(b,m){const n=Math.round(60*m),pts=[];for(let i=0;i<n;i++){const a=i/n*TAU,s=Math.sin(a);pts.push([16*s*s*s/17,-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))/17-0.08]);}
+   b.pal=[Math.random()<0.5?'ver':'ros',b.pal[1],b.pal[2]];pattern(b,pts,{life:1.35,rot:rnd(-0.2,0.2),w:2.6});sphere(b,22*m,{v:0.3,ci:2,life:1.0,fl:STROBE});},
+  estrella(b,m){const n=Math.round(50*m),pts=[];for(let i=0;i<n;i++){const u=i/n*10,k=Math.floor(u),f=u-k,r0=k%2?0.42:1,r1=k%2?1:0.42,a0=k*TAU/10-Math.PI/2,a1=(k+1)*TAU/10-Math.PI/2;pts.push([lerp(r0*Math.cos(a0),r1*Math.cos(a1),f),lerp(r0*Math.sin(a0),r1*Math.sin(a1),f)]);}
+   b.pal=['gro',b.pal[0],b.pal[1]];pattern(b,pts,{life:1.35,rot:rnd(-0.3,0.3),w:2.6});sphere(b,22*m,{v:0.32,ci:1,life:1.0});},
+  espiral(b,m){const n=Math.round(54*m),pts=[],r0=rnd(0,TAU),dir=pick([-1,1]);for(let i=0;i<n;i++){const arm=i%3,u=(Math.floor(i/3)+0.5)/(n/3),r=0.2+0.8*u,a=r0+arm*TAU/3+dir*u*3.6;pts.push([r*Math.cos(a),r*Math.sin(a)]);}
+   pattern(b,pts,{life:1.3,tr:1,sp:2,alt:0});b.ta[0]=0.4;for(let i=0;i<b.st.length;i++)b.st[i].ci=i%3;},
+  // cascada (cua de cavall): gairebé sense empenta, cau com una cortina daurada. Només a les celebracions.
+  cascada(b,m){b.pal=['or','arg',b.pal[0]];sphere(b,70*m,{v:0.24,lf:1.1,be:0.15,life:2.6,tr:1,sp:8,fl:GLIT,jit:0.5});b.ta[0]=0.9;}};
+ const MAIN='peonia peonia crisantem crisantem dalia salze corona palmera palmera anell saturn anells creueta creueta estrobo espetec espetec canvi canvi milflors ram cor estrella espiral'.split(' ');
+ const ECO='peonia crisantem espetec estrobo dalia anell'.split(' ');
+ const FEST=MAIN.concat('cascada salze corona ram milflors palmera'.split(' '));
+ const last=[];function next(deck){let t;for(let i=0;i<12;i++){t=pick(deck);if(last.indexOf(t)<0)break;}last.push(t);if(last.length>4)last.shift();return t;}
+ let lastPal=-1;function nextPal(){let i;do{i=Math.floor(Math.random()*PALS.length)}while(i===lastPal);lastPal=i;return PALS[i].slice();}
+
+ function burst(x,y,R,o){o=o||{};layers();const root=o.root||{};let pal,ty;
+  if(o.ty){ty=o.ty;pal=o.pal||nextPal();}
+  else if(o.child&&root.fw&&!root.big){pal=root.fw.pal.slice();ty=pick(ECO);}
+  else if(root.fw&&!o.child){ty=root.fw.ty;const p=root.fw.pal,k=root.fw.k++;pal=[p[k%3],p[(k+1)%3],p[(k+2)%3]];}
+  else{ty=next(root.big?FEST:o.child?ECO:MAIN);pal=nextPal();root.fw={pal:pal.slice(),ty,k:1};}
+  const b={x,y,R,t:0,ty,pal,st:[],alive:0,wd:[2.3,2.3,2.3],tw:[1.7,1.7,1.7],ta:[0,0,0],tg:[0.35,0.35,0.35],col:null,tc:null,smc:null,smn:null,m:1,c0:'',c1:''};
+  const m=(o.child&&!root.big?0.5:1)*clamp(1.5-count()/1300,0.4,1)*(ql>=3?0.7:1)*Math.pow(R/86,1.1);
+  T[ty](b,m);
+  b.col=b.pal.map(k=>FC[k][0]);b.smc=b.pal.map(k=>FC[k][1]);b.tc=b.col.map((c,i)=>b.pal[i]==='or'||b.pal[i]==='arg'?c:mixc(c,FC.or[0],b.tg[i]));b.smn=b.smc.map(c=>mixc(c,'#8d86a8',0.75));b.c0=b.col[0];b.c1=b.col[1];grow(PR,x,y,20);
+  pq.push([x,y,R,b.smc[0],b.smc[1]]);
+  // el meteorit es trenca: trossos de roca roents que cauen
+  if(o.child&&!root.big&&ql<3)for(let i=0;i<7;i++){const a=rnd(0,TAU),v=rnd(50,170);deb.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-30,r:rnd(0,TAU),vr:rnd(-7,7),t:0,life:rnd(0.8,1.3),s:rnd(3.5,7)});}
+  bursts.push(b);idle=0;return b;}
+
+ function event(b,s){s.dead=1;b.alive--;
+  if(s.ev===1){ // creueta: quatre trossos perpendiculars al camí de l'estel
+   const sp=Math.hypot(s.vx,s.vy,s.vz)||1,ux=s.vx/sp,uy=s.vy/sp,uz=s.vz/sp;let ax=uy,ay=-ux,az=0,al=Math.hypot(ax,ay);if(al<0.05){ax=1;ay=0;al=1;}ax/=al;ay/=al;
+   const bx=uy*az-uz*ay,by=uz*ax-ux*az,bz=ux*ay-uy*ax,ph=rnd(0,TAU),V=0.44*VF*b.R,o={life:0.6,ci:s.ci,tr:1,sp:4,lv:0.1};
+   for(let k=0;k<4;k++){const a=ph+k*TAU/4,c=Math.cos(a),d=Math.sin(a);star(b,ax*c+bx*d,ay*c+by*d,az*c+bz*d,V,o,s.x,s.y,s.vx*0.5,s.vy*0.5,s.vz*0.5);}}
+  else if(s.ev===2){sphere(b,7,{v:0.19,life:0.6,ci:Math.floor(Math.random()*3),lv:0.3},s.x,s.y,s.vx*0.6,s.vy*0.6,s.vz*0.6);}
+  else if(s.ev===3){sphere(b,24*b.m,{v:0.4,life:0.85,ci:(b.sub=(b.sub||0)+1)%3,tr:0},s.x,s.y,s.vx*0.7,s.vy*0.7,s.vz*0.7);}}
+ function pop(b,s){const c=FC.arg[0];for(let k=0;k<5;k++){const a=rnd(0,TAU),v=rnd(50,120);spark(s.x,s.y,Math.cos(a)*v,Math.sin(a)*v,rnd(0.18,0.34),c,1.7);}spark(s.x,s.y,0,0,0.07,c,3.4);}
+
+ function update(h){const wx=wind;
+  for(const b of bursts){b.t+=h;const st=b.st;
+   for(let i=0;i<st.length;i++){const s=st[i];if(s.dead)continue;s.t+=h;const u=s.t/s.life;
+    if(u>=1){s.dead=1;b.alive--;if(s.fl&CRACK)pop(b,s);continue;}
+    const kk=s.k/(1-s.be*u),rx=s.vx-wx,sp=Math.sqrt(rx*rx+s.vy*s.vy+s.vz*s.vz),f=1/(1+kk*sp*h);
+    s.vx=wx+rx*f;s.vy=s.vy*f+GR*h;s.vz*=f;s.x+=s.vx*h;s.y+=s.vy*h;
+    if(s.sp>0&&Math.random()<s.sp*h)spark(s.x,s.y,s.vx*0.2+rnd(-14,14),s.vy*0.2+rnd(-14,14),rnd(0.35,0.8),b.tc?b.tc[s.ci]:FC.or[0]);
+    if(s.cct>0&&s.t>=s.cct){s.ci=s.cci;s.cct=0;}
+    if(s.et>0&&s.t>=s.et)event(b,s);}
+   if(st.length>60&&b.alive<st.length*0.5)b.st=st.filter(s=>!s.dead);}
+  if(bursts.length)bursts=bursts.filter(b=>b.alive>0||b.t<0.3);
+  // espurnes: tan lleugeres que l'aire les atura de seguida (fregament lineal) i baixen a poc a poc amb el vent
+  const f=Math.exp(-4*h);let n=0;
+  for(const k in sparks){const a=sparks[k];let w=0;for(let i=0;i<a.length;i++){const p=a[i];p.t+=h;if(p.t>=p.life)continue;p.vx=wx+(p.vx-wx)*f;p.vy=p.vy*f+GR*h;p.x+=p.vx*h;p.y+=p.vy*h;a[w++]=p;}a.length=w;n+=w;}
+  nsp=n;
+  for(const d of deb){d.t+=h;d.vy+=GR*1.6*h;d.vx*=1-0.6*h;d.x+=d.vx*h;d.y+=d.vy*h;d.r+=d.vr*h;}
+  if(deb.length)deb=deb.filter(d=>d.t<d.life);
+  if(bursts.length||nsp)idle=0;else idle+=h;smk+=h;}
+
+ // ----- dibuix
+ // rectangle on hi ha hagut focs els últims segons: les capes només es repassen allà, no a tota la pantalla
+ const RB=[],PR=[1e9,1e9,-1e9,-1e9],SR=[1e9,1e9,-1e9,-1e9];let rbT=0;
+ const grow=(r,x,y,m)=>{if(x-m<r[0])r[0]=x-m;if(y-m<r[1])r[1]=y-m;if(x+m>r[2])r[2]=x+m;if(y+m>r[3])r[3]=y+m;};
+ function drawLight(ctx,dt,real){if(!LA)return;
+  if(idle>1.6){if(idle<90){idle=99;clearA();black(LB);RB.length=0;}if(real>0&&real<0.2)idleMs+=(real*1000-idleMs)*0.05;drawDeb(ctx);return;}
+  // ordinadors lents: si amb focs al cel es perden fotogrames que sense focs no es perden, es baixa un graó de qualitat
+  // (1 sense resplendor, 2 capes a mida 1, 3 menys estels); no es torna a pujar
+  if(ql<3&&!FQ&&real>0){if(hold>0)hold--;else{actN++;if(real*1000>Math.max(21,idleMs*1.25+2))actSlow++;if(actN>=90){if(actSlow>27){ql++;hold=45;if(ql===2){layers();RB.length=0;}}actN=actSlow=0;}}}
+  // estels i espurnes d'ara (capa dels estels) i, a part, estels amb cua i coets (capa de les cues)
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,u0=PR[0],v0=PR[1],u1=PR[2],v1=PR[3];PR[0]=PR[1]=1e9;PR[2]=PR[3]=-1e9;
+  for(const b of bursts){const st=b.st;for(let i=0;i<st.length;i++){const s=st[i];if(s.dead)continue;const x=s.x,y=s.y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(s.tr){if(x<u0)u0=x;if(x>u1)u1=x;if(y<v0)v0=y;if(y>v1)v1=y;}}}
+  for(const k in sparks){const a=sparks[k];for(let i=0;i<a.length;i++){const p=a[i];if(p.x<x0)x0=p.x;if(p.x>x1)x1=p.x;if(p.y<y0)y0=p.y;if(p.y>y1)y1=p.y;}}
+  if(u0<x0)x0=u0;if(u1>x1)x1=u1;if(v0<y0)y0=v0;if(v1>y1)y1=v1;
+  rbT+=dt;if(!RB.length||rbT>0.4){RB.push([x0,y0,x1,y1,0,u0,v0,u1,v1]);rbT=0;}else{const r=RB[RB.length-1];if(x0<r[0])r[0]=x0;if(y0<r[1])r[1]=y0;if(x1>r[2])r[2]=x1;if(y1>r[3])r[3]=y1;if(u0<r[5])r[5]=u0;if(v0<r[6])r[6]=v0;if(u1>r[7])r[7]=u1;if(v1>r[8])r[8]=v1;}
+  for(const r of RB)r[4]+=dt;while(RB.length>1&&RB[0][4]>2.2)RB.shift();
+  const P=46,cl=(a,b,c,d,ex)=>{const X=Math.max(0,Math.floor((a-P)*q)),Y=Math.max(0,Math.floor((b-P)*q));return[X,Y,Math.max(0,Math.min(LA.w,Math.ceil((c+P)*q))-X),Math.max(0,Math.min(LA.h,Math.ceil((d+P+ex)*q))-Y)];};
+  // capa de les cues: on n'hi ha hagut els últims 2 s; capa dels estels: l'últim mig segon
+  u0=v0=1e9;u1=v1=-1e9;for(const r of RB){if(r[5]<u0)u0=r[5];if(r[6]<v0)v0=r[6];if(r[7]>u1)u1=r[7];if(r[8]>v1)v1=r[8];}
+  x0=y0=1e9;x1=y1=-1e9;for(let i=Math.max(0,RB.length-2);i<RB.length;i++){const r=RB[i];if(r[0]<x0)x0=r[0];if(r[1]<y0)y0=r[1];if(r[2]>x1)x1=r[2];if(r[3]>y1)y1=r[3];}
+  const RL=u1<u0?[0,0,0,0]:cl(u0,v0,u1,v1,40),RA=x1<x0?[0,0,0,0]:cl(x0,y0,x1,y1,0),rx=RL[0],ry=RL[1],rw=RL[2],rh=RL[3],ax=RA[0],ay=RA[1],aw=RA[2],ah=RA[3],hasB=rw>0&&rh>0;
+  if(!hasB&&!(aw>0&&ah>0)){drawDeb(ctx);return;}
+  const A=LA.x,B=LB.x;fr++;
+  // la capa dels estels s'esvaeix de seguida (persistència de la vista); la de les cues, a poc a poc
+  A.setTransform(1,0,0,1,0,0);A.globalCompositeOperation='destination-out';A.globalAlpha=1;A.fillStyle='rgba(0,0,0,'+Math.max(0.1,1-Math.exp(-dt/0.075)).toFixed(3)+')';A.fillRect(ax,ay,aw,ah);A.globalCompositeOperation='source-over';A.setTransform(q,0,0,q,0,0);
+  B.setTransform(1,0,0,1,0,0);B.globalAlpha=1;B.globalCompositeOperation='source-over';
+  tB+=dt;if(tB>=0.05&&hasB){B.fillStyle='rgba(0,0,0,'+(1-Math.exp(-tB/0.62)).toFixed(3)+')';B.fillRect(rx,ry,rw,rh);tB=0;}
+  // resta una mica a cada canal: treu el rastre que deixa la multiplicació per l'arrodoniment a 8 bits
+  if(canDiff&&hasB&&fr%6===3){B.globalCompositeOperation='difference';B.fillStyle='#fff';B.fillRect(rx,ry,rw,rh);B.globalCompositeOperation='lighter';B.fillStyle='rgb(2,2,2)';B.fillRect(rx,ry,rw,rh);B.globalCompositeOperation='difference';B.fillStyle='#fff';B.fillRect(rx,ry,rw,rh);B.globalCompositeOperation='source-over';}
+  // les espurnes de les cues baixen a poc a poc
+  fall+=18*dt*q;if(fall>=2){const d=Math.min(8,Math.floor(fall));fall-=d;if(hasB&&rh>d){B.drawImage(LB.c,rx,ry,rw,rh-d,rx,ry+d,rw,rh-d);B.fillStyle='#000';B.fillRect(rx,ry,rw,d);}}
+  B.setTransform(q,0,0,q,0,0);B.globalCompositeOperation='lighter';
+  for(const b of bursts){const st=b.st,n=st.length;
+   for(let ci=0;ci<3;ci++){
+    for(let pass=0;pass<2;pass++){let any=0;A.beginPath();
+     for(let i=0;i<n;i++){const s=st[i];if(s.dead||s.ci!==ci)continue;const dim=s.t>s.life*0.82?1:0;if(dim!==pass)continue;
+      if((s.fl&STROBE)&&(s.t*s.fr+s.ph)%1>0.55)continue;
+      if(dim&&(s.fl&GLIT)&&Math.random()<0.45)continue;
+      A.moveTo(s.px,s.py);A.lineTo(s.x,s.y+0.02);any=1;}
+     if(any){A.strokeStyle=b.col[ci];A.lineWidth=b.wd[ci]*(pass?0.8:1);A.globalAlpha=pass?0.5:1;A.stroke();}}
+    if(b.ta[ci]>0){let any=0;B.beginPath();for(let i=0;i<n;i++){const s=st[i];if(s.dead||s.ci!==ci||!s.tr)continue;B.moveTo(s.px,s.py);B.lineTo(s.x,s.y+0.02);any=1;}
+     if(any){B.strokeStyle=b.tc[ci];B.lineWidth=b.tw[ci];B.globalAlpha=b.ta[ci];B.stroke();}}}
+   // nucli clar de cada estel
+   A.globalAlpha=0.8;A.fillStyle='#fff6e2';A.beginPath();
+   for(let i=0;i<n;i++){const s=st[i];if(!s.dead&&s.t<s.life*0.82&&!((s.fl&STROBE)&&(s.t*s.fr+s.ph)%1>0.55))A.rect(s.x-0.55,s.y-0.55,1.1,1.1);s.px=s.x;s.py=s.y;}
+   A.fill();}
+  A.globalAlpha=1;
+  for(const k in sparks){const a=sparks[k];if(!a.length)continue;A.fillStyle=k;A.beginPath();for(let i=0;i<a.length;i++){const p=a[i],u=p.t/p.life;if(Math.random()<u*u*0.9)continue;const z=p.s;A.rect(p.x-z/2,p.y-z/2,z,z);}A.fill();}
+  B.globalCompositeOperation='source-over';B.globalAlpha=1;
+  // les cues aclareixen el cel sense perdre el color (cada canal es queda amb el valor més alt), la resplendor se suma i els estels es pinten a sobre amb el seu color net
+  ctx.save();
+  if(hasB&&!(DBG&4)){ctx.globalCompositeOperation='lighten';ctx.globalAlpha=night>0.4?1:0.8;ctx.drawImage(LB.c,rx,ry,rw,rh,rx/q,ry/q,rw/q,rh/q);}
+  if(ql===0&&night>0.4&&!(DBG&1)){ // resplendor: les dues capes a un quart de mida i tornades a ampliar
+   const X0=hasB?Math.min(rx,aw>0?ax:rx):ax,Y0=hasB?Math.min(ry,ah>0?ay:ry):ay,X1=Math.max(hasB?rx+rw:0,aw>0?ax+aw:0),Y1=Math.max(hasB?ry+rh:0,ah>0?ay+ah:0);
+   const x=BL.x,k=4*q,bx=Math.floor(X0/k),by=Math.floor(Y0/k),bw=Math.min(BL.w,Math.ceil(X1/k))-bx,bh=Math.min(BL.h,Math.ceil(Y1/k))-by;
+   if(bw>0&&bh>0){x.globalCompositeOperation='copy';x.drawImage(LB.c,bx*k,by*k,bw*k,bh*k,bx,by,bw,bh);x.globalCompositeOperation='lighter';x.drawImage(LA.c,bx*k,by*k,bw*k,bh*k,bx,by,bw,bh);
+    ctx.globalCompositeOperation='lighter';ctx.globalAlpha=0.4;ctx.drawImage(BL.c,bx,by,bw,bh,bx*4,by*4,bw*4,bh*4);}}
+  ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;if(!(DBG&8)&&aw>0&&ah>0)ctx.drawImage(LA.c,ax,ay,aw,ah,ax/q,ay/q,aw/q,ah/q);ctx.restore();drawDeb(ctx);}
+ function drawDeb(ctx){if(!deb.length)return;for(const d of deb){const a=1-d.t/d.life;ctx.save();ctx.translate(d.x,d.y);ctx.rotate(d.r);ctx.globalAlpha=Math.min(1,a*1.6);ctx.fillStyle='rgba(255,140,60,'+(0.75*a).toFixed(2)+')';ctx.fillRect(-d.s/2-1.2,-d.s/2-1.2,d.s+2.4,d.s*0.8+2.4);ctx.fillStyle='#3a2b29';ctx.fillRect(-d.s/2,-d.s/2,d.s,d.s*0.8);ctx.restore();}}
+ // fum: capa a mitja mida que es desplaça amb el vent, puja una mica i es va escampant
+ function drawSmoke(ctx,dt){if(!SA||(DBG&16))return;const day=1-night;
+  if(night>0.6){ // de nit el fum gairebé no es veu: uns quants flocs il·luminats pel color de la carcassa
+   for(const p of pq){if(p[2]<40)continue;for(let i=0;i<4;i++){const a=rnd(0,TAU),d=rnd(0,p[2]*0.4);puffs.push({x:p[0]+Math.cos(a)*d,y:p[1]+Math.sin(a)*d,r:p[2]*rnd(0.45,0.7),t:0,life:rnd(2.2,3.2),c:mixc(p[3+i%2],'#8d86a8',0.6)});}}pq.length=0;
+   if(!puffs.length)return;ctx.save();for(const p of puffs){p.t+=dt;p.x+=wind*dt;p.y-=5*dt;const u=p.t/p.life,r=p.r*(1+u*0.7);ctx.globalAlpha=0.14*Math.min(1,p.t/0.25)*(1-u);if(u<1)ctx.drawImage(dot(p.c),p.x-r,p.y-r,2*r,2*r);}ctx.restore();
+   puffs=puffs.filter(p=>p.t<p.life);return;}
+  if(pq.length||bursts.length)smk=0;
+  if(smk>9){if(smk<90){smk=99;SA.x.clearRect(0,0,SA.w,SA.h);SR[0]=SR[1]=1e9;SR[2]=SR[3]=-1e9;}return;}
+  {const x=SB.x;x.globalCompositeOperation='copy';x.globalAlpha=1;x.drawImage(SA.c,wind*dt*0.5,-5*dt*0.5);const t=SA;SA=SB;SB=t;}
+  drawSmoke.t=(drawSmoke.t||0)+dt;if(drawSmoke.t>=0.125){const x=SA.x;x.globalCompositeOperation='destination-out';x.globalAlpha=1;x.fillStyle='rgba(0,0,0,'+(1-Math.exp(-drawSmoke.t/(smk>4?0.5:1.7+night))).toFixed(3)+')';x.fillRect(0,0,SA.w,SA.h);drawSmoke.t=0;}
+  const x=SA.x;x.globalCompositeOperation='source-over';
+  if(pq.length){for(const p of pq){const R=p[2];x.globalAlpha=0.1+0.16*day;grow(SR,p[0],p[1],R);for(let i=0;i<5;i++){const a=rnd(0,TAU),d=rnd(0,R*0.45),r=R*rnd(0.3,0.5)*0.5,c=day>0.5?p[3+i%2]:mixc(p[3+i%2],'#8d86a8',0.75);x.drawImage(dot(c),(p[0]+Math.cos(a)*d)/2-r,(p[1]+Math.sin(a)*d)/2-r,2*r,2*r);}}pq.length=0;}
+  if(bursts.length){const al=0.035+0.115*day*day,ev=day>0.5?1:3;
+   for(const b of bursts){const st=b.st,n=st.length;x.globalAlpha=al;
+    for(let i=(fr+n)%ev;i<n;i+=ev){const s=st[i];if(s.dead)continue;const r=(s.tr?4.2:3.4)*(b.wd[s.ci]>3?1.5:1);grow(SR,s.x,s.y,12);x.drawImage(dot(day>0.5?b.smc[s.ci]:b.smn[s.ci]),s.x/2-r,s.y/2-r,2*r,2*r);}}}
+  if(SR[2]<SR[0])return;
+  // el fum es mou amb el vent: el rectangle on es pinta s'eixampla cap on bufa
+  if(wind>0)SR[2]+=wind*dt;else SR[0]+=wind*dt;SR[1]-=5*dt;
+  const sx=Math.max(0,Math.floor((SR[0]-30)/2)),sy=Math.max(0,Math.floor((SR[1]-30)/2)),sw=Math.min(SA.w,Math.ceil((SR[2]+30)/2))-sx,sh=Math.min(SA.h,Math.ceil((SR[3]+30)/2))-sy;if(sw<=0||sh<=0)return;
+  ctx.save();ctx.globalAlpha=0.5+0.4*day;ctx.drawImage(SA.c,sx,sy,sw,sh,sx*2,sy*2,sw*2,sh*2);ctx.restore();}
+ // cua del coet que puja
+ function tail(x0,y0,x1,y1){if(!LB)layers();grow(PR,x0,y0,6);grow(PR,x1,y1,6);const B=LB.x;B.globalCompositeOperation='lighter';B.globalAlpha=0.9;B.strokeStyle=FC.or[0];B.lineWidth=2.6;B.beginPath();B.moveTo(x0,y0);B.lineTo(x1,y1);B.stroke();B.globalCompositeOperation='source-over';
+  for(let i=0;i<3;i++){const u=Math.random();spark(lerp(x0,x1,u),lerp(y0,y1,u),rnd(-26,26),rnd(-10,30),rnd(0.3,0.7),FC.or[0]);}
+  if(night<0.6)pq.push([(x0+x1)/2,(y0+y1)/2,22,'#e9e2d6','#d9cfc4']);idle=0;}
+ function reset(z,n){bursts=[];sparks={};nsp=0;deb=[];pq.length=0;puffs=[];night=n;wind=WINDZ[z]||0;idle=9;smk=9;RB.length=0;PR[0]=PR[1]=SR[0]=SR[1]=1e9;PR[2]=PR[3]=SR[2]=SR[3]=-1e9;if(LA){clearA();black(LB);}if(SA)SA.x.clearRect(0,0,SA.w,SA.h);}
+ return{burst,update,drawLight,drawSmoke,tail,reset,count,types:()=>Object.keys(T),get low(){return ql},get q(){return q},get n(){return bursts.length}};
+})();
+
 // ---------- Ciutat: 5 zones, cada una a una hora del dia
 const ZONES=[
  {name:'Els terrats amb jardins',hour:'Matí',night:0},
@@ -4430,7 +4663,7 @@ function startLevel(li,opt){opt=opt||{};const L=opt.tut?LTUT:li==='inf'?LINF:LV[
  if(L.clouds)G.clouds=[{x:330,y:250,w:170,h:46,k:'nuv_0'},{x:930,y:220,w:190,h:50,k:'nuv_1'}];
  if(L.drones)spawnDrones();
  if(L.boss)gegImg(L.boss-1);
- screen='play';Sky.anchor=null;Sky.p=0;AT.plan=null;AT.hold=0;REN.base='repos';renShot('saluda');sceneReset();}
+ screen='play';Sky.anchor=null;Sky.p=0;AT.plan=null;AT.hold=0;REN.base='repos';renShot('saluda');sceneReset();FW.reset(L.z,G.z.night);}
 function spawnDrones(){const cx=rnd(380,900),cy=rnd(170,260),n=10;G.drones=[];for(let i=0;i<n;i++){const a=i/n*TAU,r=52+16*Math.sin(a*3);G.drones.push({ox:Math.cos(a)*r,oy:Math.sin(a)*r,alive:1,fall:0,x:cx,y:cy,c:i%5,ph:rnd(0,TAU)});}G.dc={x:cx,y:cy,vx:pick([-1,1])*14};}
 
 // Meteorits: camí paramètric (u de 0 a 1), per poder predir on seran
@@ -4462,11 +4695,9 @@ function hotPos(b,h,p){const c=Math.cos(b.rot),s=Math.sin(b.rot);return{x:p.x+h.
 function launch(x,y){G.rockets-=1;if(G.rockets<3&&G.recharge<=0)G.recharge=RECH;G.shots++;renShot('llanca',aimOf(x,y));const root={n:0};
  if(G.traca){G.traca=0;for(let k=-2;k<=2;k++)G.rk.push({sx:RKX,sy:RKY,x:clamp(x+k*120,30,W-30),y,t:-RKD,d:RKF+Math.abs(k)*0.12,root,big:1,c:k+2});}
  else G.rk.push({sx:RKX,sy:RKY,x,y,t:-RKD,d:RKF,root,c:G.shots%3});}
-const FWC=['#ff5fa2','#3fd6c6','#ffc93c','#9be15d','#b48cff','#ff8a3d'];
-function explode(x,y,root,R,child,quiet){const col=pick(FWC),e={x,y,t:0,R,root,id:Math.random(),col,col2:pick(FWC),child,sd:Math.random()*TAU};G.exp.push(e);
- const night=G.z.night,n=child?22:38;
- for(let i=0;i<n;i++){const a=rnd(0,TAU),v=rnd(60,R*2.3);G.parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:rnd(0.7,1.3),t:0,c:Math.random()<0.5?col:(night>0.3?'#ffe9a8':'#ffc54a'),s:rnd(2.4,4.6)});}
- if(night<0.6){const k=child?5:9;for(let i=0;i<k;i++){const a=rnd(0,TAU);G.parts.push({smoke:1,x:x+Math.cos(a)*R*0.5,y:y+Math.sin(a)*R*0.5,vx:Math.cos(a)*20,vy:Math.sin(a)*20-6,life:2.2,t:0,c:i%2?col:e.col2,s:rnd(20,32)});}}
+// l'explosió que rebenta meteorits (cercle de radi R) no canvia; el que es veu ho fa el model físic dels focs (FW)
+function explode(x,y,root,R,child,quiet){const e={x,y,t:0,R,root,id:Math.random(),child,col:'#ffc46a',col2:'#ffc46a'};G.exp.push(e);
+ const f=FW.burst(x,y,R,{root,child});e.col=f.c0;e.col2=f.c1;
  if(!quiet)SND.esclat(x);return e;}
 function explodeSoft(x,y){for(let i=0;i<14;i++){const a=rnd(0,TAU),v=rnd(40,120);G.parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:0.8,t:0,c:'#bfefff',s:2.5});}SND.toc(x);}
 
@@ -4529,7 +4760,7 @@ function update(dt){if(!G||G.lw)return;G.t+=dt;const L=G.L;
  for(const e of G.exp){e.t+=dt;const R=e.R*Math.min(1,e.t/0.22)*(e.t>0.85?Math.max(0,1-(e.t-0.85)/0.35):1);e.cr=R;if(R<=2||e.fx)continue;
   for(const m of G.met){if(m.dead)continue;const p=metPos(m,m.u);if(hyp(p.x-e.x,p.y-e.y)<=R+m.r){if(hitMeteor(m,e))killMeteor(m,e);}}
   const b=G.boss;if(b&&!b.dead){const p=metPos(b,b.u);for(const h of b.hot){if(!h.alive)continue;const q=hotPos(b,h,p);if(hyp(q.x-e.x,q.y-e.y)<=R+16){h.alive=0;h.t=G.t;e.root.n++;G.score+=500;G.pops.push({x:q.x,y:q.y-40,t:0,s:TL('Punt calent!'),big:1});SND.calent();if(b.n===3){q.k=0.9;for(let k=0;k<2;k++)G.met.push(immune(makeMet('n',q)));}}}
-   if(b.hot.every(h=>!h.alive)){b.dead=1;b.deadT=G.t;b.px=p.x;b.py=p.y;G.score+=2000;G.bossKill=1;SND.gegant();if(!Sky.anchor)renShot('cadena');for(let k=0;k<5;k++)explode(p.x+rnd(-60,60),p.y+rnd(-50,50),{n:0},90,1,1);G.pops.push({x:p.x,y:p.y,t:0,s:TL('Gegant rebentat!'),big:1});}}
+   if(b.hot.every(h=>!h.alive)){b.dead=1;b.deadT=G.t;b.px=p.x;b.py=p.y;G.score+=2000;G.bossKill=1;SND.gegant();if(!Sky.anchor)renShot('cadena');for(let k=0;k<5;k++)explode(p.x+rnd(-70,70),p.y+rnd(-60,60),{n:0,big:1},rnd(84,104),1,1);G.pops.push({x:p.x,y:p.y,t:0,s:TL('Gegant rebentat!'),big:1});}}
   for(const d of G.drones){if(d.alive&&hyp(d.x-e.x,d.y-e.y)<=R+6){d.alive=0;G.droneHit++;G.score=Math.max(0,G.score-150);SND.dron();if(!G.dronePop){G.dronePop=1;G.pops.push({x:d.x,y:d.y-30,t:0,s:TL('Un dron de la festa!'),warn:1});}}}
   if(G.gold&&hyp(G.gold.x-e.x,G.gold.y-e.y)<=R+22){G.gold=null;G.goldTaken=1;SND.daurat();G.roul={t:0,sel:Math.floor(Math.random()*3),dur:2.4,k:-1};}}
  G.exp=G.exp.filter(e=>e.t<1.25);
@@ -4539,12 +4770,13 @@ function update(dt){if(!G||G.lw)return;G.t+=dt;const L=G.L;
   if(r.t>r.dur+1.3)G.roul=null;}
  for(const p of G.parts){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(!p.smoke){p.vy+=60*dt;p.vx*=0.985;}else{p.vx*=0.97;p.vy*=0.97;}}
  G.parts=G.parts.filter(p=>p.t<p.life);if(G.parts.length>900)G.parts.splice(0,G.parts.length-900);
+ FW.update(dt);
  for(const p of G.pops)p.t+=dt;G.pops=G.pops.filter(p=>p.t<(p.long?2.6:1.6));
  // final
  if(!G.over&&!L.tut){const litN=G.lit.reduce((a,b)=>a+b,0);
   if(S.timed&&litN===0){G.over=1;G.fail=1;G.overT=G.t;SND.derrota();REN.base='capcot';renShot('derrota',{then:'capcot'});Sky.anchor=null;}
-  else if(G.endT&&G.t-G.endT>1.0){G.over=1;G.overT=G.t;SND.victoria();G.fest=10;G.festT=0;REN.base='festa';renShot('celebra',{then:'festa'});Sky.anchor=null;}}
- if(G.over&&!G.fail&&G.fest>0){G.festT-=dt;if(G.festT<=0){G.fest--;G.festT=0.24;explode(rnd(150,1130),rnd(120,340),{n:0},rnd(70,96),1,G.fest%3!==0).fx=1;}}
+  else if(G.endT&&G.t-G.endT>1.0){G.over=1;G.overT=G.t;SND.victoria();G.fest=13;G.festT=0;REN.base='festa';renShot('celebra',{then:'festa'});Sky.anchor=null;}}
+ if(G.over&&!G.fail&&G.fest>0){G.festT-=dt;if(G.festT<=0){G.fest--;G.festT=rnd(0.22,0.34);explode(G.li==='inf'?rnd(150,1130):pick([rnd(110,450),rnd(830,1170)]),rnd(110,330),{n:0,big:1},rnd(80,116),1,G.fest%3!==0).fx=1;}}
  if(G.over&&G.t-G.overT>(G.fail?3.0:3.2))finish();
 }
 function objMet(){const o=G.L.obj;
@@ -4613,15 +4845,10 @@ const PUFF={};function puff(col){if(PUFF[col])return PUFF[col];const c=document.
 const FK={};function focKey(i){if(FK[i]!==undefined)return FK[i];if(!IOK(CATA))return null;const c=IMETA.cataleg||[6,3,250],n=c[2],k=document.createElement('canvas');k.width=k.height=n;const x=k.getContext('2d');x.drawImage(CATA,(i%c[0])*n,Math.floor(i/c[0])*n,n,n,0,0,n,n);
  try{const d=x.getImageData(0,0,n,n),p=d.data;for(let j=0;j<p.length;j+=4){const m=Math.max(p[j],p[j+1],p[j+2]),sat=m-Math.min(p[j],p[j+1],p[j+2]),px=(j/4)%n,py=Math.floor(j/4/n),e=Math.min(px,py,n-1-px,n-1-py);p[j+3]=Math.round(255*clamp((m-95)/90,0,1)*clamp(0.35+sat/90,0,1)*clamp(e/14,0,1));}x.putImageData(d,0,0);FK[i]=k;}catch(e){FK[i]=null;}return FK[i];}
 const HEXA=(h,a)=>{const n=parseInt(h.slice(1),16);return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`};
-function drawExp(e){const R=e.cr||0;if(R<=1)return;const f=Math.max(0,1-e.t/1.25),night=G.z.night;ctx.save();if(night>0.4)ctx.globalCompositeOperation='lighter';
- const g=ctx.createRadialGradient(e.x,e.y,0,e.x,e.y,R);const dk=night>0.4?1:1.35;g.addColorStop(0,HEXA(e.col,Math.min(1,0.62*dk*f)));g.addColorStop(0.6,HEXA(e.col,0.34*dk*f));g.addColorStop(1,HEXA(e.col2,0));ctx.fillStyle=g;ctx.beginPath();ctx.arc(e.x,e.y,R,0,TAU);ctx.fill();
- // palmera: braços que surten del centre, de dos colors, amb una espurna daurada a la punta
- ctx.lineCap='round';ctx.lineWidth=(e.child?3.4:4.2)*(night>0.4?1:1.3);const n=e.child?14:20,tip=night>0.3?'255,233,168':'255,197,74';
- for(let k=0;k<n;k++){const a=k/n*TAU+e.sd,ca=Math.cos(a),sa=Math.sin(a),r1=R*(k%2?0.8:1),r0=r1*(0.3+0.45*(1-f)),c=k%2?e.col2:e.col;
-  const gx=ctx.createLinearGradient(e.x+ca*r0,e.y+sa*r0,e.x+ca*r1,e.y+sa*r1);gx.addColorStop(0,HEXA(c,0));gx.addColorStop(1,HEXA(c,0.95*f));
-  ctx.strokeStyle=gx;ctx.beginPath();ctx.moveTo(e.x+ca*r0,e.y+sa*r0);ctx.lineTo(e.x+ca*r1,e.y+sa*r1);ctx.stroke();
-  ctx.fillStyle=`rgba(${tip},${f})`;ctx.beginPath();ctx.arc(e.x+ca*r1,e.y+sa*r1,3,0,TAU);ctx.fill();}
- ctx.strokeStyle=HEXA(e.col,0.5*f);ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(e.x,e.y,R,0,TAU);ctx.stroke();ctx.restore();}
+// resplendor de la càrrega d'obertura i vora de la zona on l'explosió encara rebenta meteorits; els estels els dibuixa FW
+function drawExp(e){const R=e.cr||0;if(R<=1)return;const f=Math.max(0,1-e.t/1.25),night=G.z.night,k=night>0.4?1:1.3,fl=Math.max(0,1-e.t/0.3);ctx.save();if(night>0.4)ctx.globalCompositeOperation='lighter';
+ const g=ctx.createRadialGradient(e.x,e.y,0,e.x,e.y,R);g.addColorStop(0,HEXA(e.col,Math.min(0.7,(0.26+0.3*fl)*k*f)));g.addColorStop(0.55,HEXA(e.col,0.15*k*f));g.addColorStop(1,HEXA(e.col2,0));ctx.fillStyle=g;ctx.beginPath();ctx.arc(e.x,e.y,R,0,TAU);ctx.fill();
+ if(!e.fx){ctx.strokeStyle=HEXA(e.col,0.45*f*k);ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,e.y,R,0,TAU);ctx.stroke();}ctx.restore();}
 function drawDome(i){const lit=G.lit[i],night=G.z.night,x=BX[i],y=ROOF[i]+2;
  if(lit){const r=62+3*Math.sin(now*2.2+i),g=ctx.createRadialGradient(x,y-18,6,x,y-18,r);g.addColorStop(0,`rgba(255,214,110,${0.2+night*0.22})`);g.addColorStop(1,'rgba(255,214,110,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y-18,r,0,TAU);ctx.fill();}
  const k=lit?(night>0.4?'cup_1':'cup_0'):(G.t-G.offT[i]<0.7?'cup_2':'cup_3');
@@ -4629,6 +4856,7 @@ function drawDome(i){const lit=G.lit[i],night=G.z.night,x=BX[i],y=ROOF[i]+2;
 function drawRocketFly(r){if(r.t<0)return;const u=Math.min(1,r.t/r.d),x=lerp(r.sx,r.x,u),y=lerp(r.sy,r.y,u)-Math.sin(u*Math.PI)*26;
  const u0=Math.max(0,u-0.35),x0=lerp(r.sx,r.x,u0),y0=lerp(r.sy,r.y,u0)-Math.sin(u0*Math.PI)*26;
  const g=ctx.createLinearGradient(x,y,x0,y0);g.addColorStop(0,'rgba(255,226,150,.9)');g.addColorStop(1,'rgba(255,226,150,0)');ctx.strokeStyle=g;ctx.lineWidth=5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x0,y0);ctx.stroke();ctx.lineCap='butt';
+ if(r.lx!=null&&(r.lx!==x||r.ly!==y))FW.tail(r.lx,r.ly,x,y);r.lx=x;r.ly=y;
  const a=Math.atan2(y-y0,x-x0);if(!spr('coet_'+(r.c%3),x,y,15,a+Math.PI/2-0.42)){ctx.fillStyle='#ffe9a8';ctx.beginPath();ctx.arc(x,y,5,0,TAU);ctx.fill();}}
 function drawHelp(){if(!S.help||G.L.z>1||G.L.inf||G.L.tut||G.over)return;// cercle fantasma: on es creuaran dos meteorits (o on serà el més baix)
  if(!G.met.length)return;const la=S.dwell+0.45,fp=G.met.map(m=>futurePos(m,la));let best=null,bn=0;
@@ -4680,6 +4908,7 @@ function drawPlay(dt){
  if(SC.ok)ctx.drawImage(SC.edi,0,360,W,240);
  for(let i=0;i<6;i++)drawDome(i);
  for(const p of G.parts)if(p.smoke){const r=p.s*(1+p.t*0.6)*1.5;ctx.globalAlpha=0.62*(1-p.t/p.life);ctx.drawImage(puff(p.c),p.x-r,p.y-r,2*r,2*r);}ctx.globalAlpha=1;
+ FW.drawSmoke(ctx,dt);
  if(G.shield>0){const a=Math.min(1,G.shield/0.6);ctx.save();ctx.globalAlpha=(0.2+0.05*Math.sin(now*3))*a;const g=ctx.createLinearGradient(0,300,W,300);['#9ff','#f9f','#ff9','#9f9'].forEach((c,i)=>g.addColorStop(i/3,c));ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(640,GROUND+120,700,280,0,Math.PI,0);ctx.fill();ctx.globalAlpha=0.6*a;ctx.strokeStyle=g;ctx.lineWidth=4;ctx.beginPath();ctx.ellipse(640,GROUND+120,700,280,0,Math.PI,0);ctx.stroke();ctx.restore();}
  for(const d of G.drones){if(d.fall>2)continue;const a=d.alive?1:Math.max(0,1-d.fall/2);if(d.alive){ctx.fillStyle='rgba(255,170,220,.3)';ctx.beginPath();ctx.arc(d.x,d.y+6,12,0,TAU);ctx.fill();}
   if(!spr(d.alive?'dro_'+d.c:'dro_5',d.x,d.y,30,d.alive?0:d.fall*1.6,a)){ctx.fillStyle=d.alive?'#ffe9a8':'rgba(140,140,150,.6)';ctx.beginPath();ctx.arc(d.x,d.y,6,0,TAU);ctx.fill();}}
@@ -4689,6 +4918,7 @@ function drawPlay(dt){
  if(G.gold){const g=G.gold,k=0.5+0.5*Math.sin(now*5);ctx.fillStyle='rgba(255,220,120,.25)';ctx.beginPath();ctx.arc(g.x,g.y,34+4*k,0,TAU);ctx.fill();spr('or_0',g.x,g.y,54,0.2*Math.sin(now*2.4));spr('or_1',g.x,g.y,54,0.2*Math.sin(now*2.4),k);}
  for(const r of G.rk)drawRocketFly(r);
  for(const e of G.exp)drawExp(e);
+ FW.drawLight(ctx,dt,RDT);
  ctx.save();if(G.z.night>0.4)ctx.globalCompositeOperation='lighter';for(const p of G.parts)if(!p.smoke){ctx.globalAlpha=1-p.t/p.life;ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,p.s*0.62,0,TAU);ctx.fill();}ctx.restore();
  // foc del catàleg en guanyar el nivell
  if(G.over&&!G.fail&&G.li!=='inf'){const k=focKey(G.li);if(k){const t=G.t-G.overT,a=Math.min(1,t/0.6)*Math.min(1,Math.max(0,(3.2-t)/0.5)),sz=250+40*Math.min(1,t/2);
@@ -4797,8 +5027,8 @@ function tutStart(next){if(!TUT)return;audio();TUTM=true;TUTNEXT=next;gz.seen=fa
  TUT.start(()=>{TUTM=false;if(TUTSV!=null){S.timed=TUTSV;TUTSV=null;}gz.seen=false;Dw.lock=0.5;applyVol();const n=TUTNEXT;TUTNEXT=null;G=null;if(n!=null)startLevel(n);else screen='map';});}
 
 // ---------- Bucle
-let last=performance.now(),slowF=0,slowT=0,lowq=false;
-function frame(t){const real=(t-last)/1000;let dt=Math.min(window.__DT||0.05,real)*FAST;last=t;
+let last=performance.now(),slowF=0,slowT=0,lowq=false,RDT=0;
+function frame(t){const real=(t-last)/1000;RDT=real;let dt=Math.min(window.__DT||0.05,real)*FAST;last=t;
  if(screen==='play'&&G&&!G.lw&&!lowq&&window.E3D&&E3D.ok){slowT+=real;slowF+=real>0.045?1:0;if(slowT>4){if(slowF/Math.max(1,slowT*30)>0.5){lowq=true;E3D.lowq(true);}slowT=0;slowF=0;}}
  const steps=Math.max(1,Math.ceil(dt/0.02)),h=dt/steps;
  try{for(let i=0;i<steps;i++){now+=h;
@@ -4813,7 +5043,7 @@ function frame(t){const real=(t-last)/1000;let dt=Math.min(window.__DT||0.05,rea
   if(rp.seen){ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(rp.x,rp.y,10,0,TAU);ctx.stroke();}}
  else if((gz.seen||AUTO)&&S.cursor!==0&&screen!=='load'){const cr=S.cursor===2?24:14;ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=S.cursor===2?4:3;ctx.beginPath();ctx.arc(gz.x,gz.y,cr,0,TAU);ctx.stroke();ctx.strokeStyle='rgba(26,16,44,.7)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(gz.x,gz.y,cr+3,0,TAU);ctx.stroke();}
  ctx.restore();requestAnimationFrame(frame);}
-window.__K={get G(){return G},get AC(){return AC},get screen(){return screen},get TUT(){return TUT},get TUTM(){return TUTM},get LNG(){return LNG},S,PROG,LDQ,LV,startLevel,tutStart,finish,go:s=>{screen=s},get Dw(){return Dw},gz,AT,Sky,get lowq(){return lowq},renState,SBV,SLAST};
+window.__K={get G(){return G},get AC(){return AC},get screen(){return screen},get TUT(){return TUT},get TUTM(){return TUTM},get LNG(){return LNG},S,PROG,LDQ,LV,startLevel,tutStart,finish,go:s=>{screen=s},get Dw(){return Dw},gz,AT,Sky,get lowq(){return lowq},renState,SBV,SLAST,FW};
 requestAnimationFrame(frame);
 })();
 
