@@ -12,6 +12,8 @@ Aquests elements conserven la seva pròpia llicència o són marques dels seus t
 
 - La biblioteca three.js, amb la llicència MIT (Copyright © three.js authors).
 - El motor de física Rapier (https://rapier.rs), amb la llicència Apache 2.0 (Copyright © Dimforge; text de la llicència: https://www.apache.org/licenses/LICENSE-2.0).
+- El descodificador de models 3D Draco (https://google.github.io/draco/), amb la llicència Apache 2.0 (Copyright © Google LLC).
+- El descodificador meshoptimizer (https://github.com/zeux/meshoptimizer), inclòs amb three.js, amb la llicència MIT (Copyright © Arseny Kapoulkine).
 - Les tipografies (Unbounded, Space Grotesk, Archivo i les dels jocs), amb la SIL Open Font License 1.1.
 - Els logotips de la UTAC, la Universitat de Barcelona, la Fundació Bosch i Gimpera i la Generalitat de Catalunya, que són marques dels seus titulars.
 
