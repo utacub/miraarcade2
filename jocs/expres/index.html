@@ -4262,7 +4262,8 @@ function faceUpdate(h,dt,t,lx,ly){const k=1-Math.exp(-dt*10),fc=h.fc,ft=h.ft;
  setRot(h,'jaw',fc.j*Math.PI/180,0);
  for(const m of h.meshes){const d=m.morphTargetDictionary;for(const n in fc.m)if(d[n]!==undefined)m.morphTargetInfluences[d[n]]=fc.m[n];}}
 const HS={};
-async function load(id){const b=await (await fetch('glb/heroina_'+id+'.glb')).arrayBuffer();window.LDONE();
+const LQF=async p=>{for(let i=0;i<60&&window.MA2Q&&!MA2Q.used;i++)await new Promise(r=>setTimeout(r,50));if(window.MA2Q&&MA2Q.lv>=3){try{const r=await fetch(p.replace('glb/','glb_lq/'));if(r.ok)return r;}catch(e){}}return fetch(p);};// graó Mínima: model lleuger si n'hi ha
+async function load(id){const b=await (await LQF('glb/heroina_'+id+'.glb')).arrayBuffer();window.LDONE();
  const g=await new Promise((ok,ko)=>ld.parse(b,'./',ok,ko));
  const root=new THREE.Group(),m=g.scene;root.add(m);root.visible=false;scene.add(root);m.updateMatrixWorld(true);
  const h={id,root,B:{},rest:{},restW:{},meshes:[],A:{},cur:null,curK:'',tok:-1,fc:{m:{},j:0,lL:0,lR:0,sqL:0,sqR:0},ft:{},lx:0,ly:0,nb:1+Math.random()*2,bl:0,yaw:0};

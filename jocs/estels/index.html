@@ -4238,7 +4238,8 @@ const BASES=['repos','alerta','festa','capcot'],AIMS=['apunta_E_alt','apunta_E_b
 const H={A:{},dur:{},w:{},shot:null,tok:-1,B:{}};
 let mixer=null,root=null;
 const V=new THREE.Vector3();
-async function load(){const b=await (await fetch('glb/ren.glb')).arrayBuffer();window.LDONE();
+const LQF=async p=>{for(let i=0;i<60&&window.MA2Q&&!MA2Q.used;i++)await new Promise(r=>setTimeout(r,50));if(window.MA2Q&&MA2Q.lv>=3){try{const r=await fetch(p.replace('glb/','glb_lq/'));if(r.ok)return r;}catch(e){}}return fetch(p);};// graó Mínima: model lleuger si n'hi ha
+async function load(){const b=await (await LQF('glb/ren.glb')).arrayBuffer();window.LDONE();
  const g=await new Promise((ok,ko)=>ld.parse(b,'./',ok,ko));
  root=new THREE.Group();root.add(g.scene);scene.add(root);
  g.scene.traverse(o=>{if(o.isMesh){o.frustumCulled=false;}if(o.isBone)H.B[o.name]=o;});
