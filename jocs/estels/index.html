@@ -4014,6 +4014,8 @@ window.MA2Opts = (function () {
     if (g.cursor) rows.push({ k: 'cu', label: T.cursor, items: T.cursors, get: g.cursor, set: s.cursor });
     if (g.timed) rows.push({ k: 'tm', label: T.mode, items: T.modes, get: () => g.timed() ? 0 : 1, set: i => s.timed(i === 0) });
     (o.extra || []).forEach((e, j) => rows.push(Object.assign({ k: 'x' + j }, e)));
+    // qualitat gràfica (MA2Q): comuna a tots els jocs que la fan servir, just abans dels volums
+    if (window.MA2Q && MA2Q.used && o.gfx !== false) { const Lq = MA2Q.label(o.lang && o.lang()); rows.push({ k: 'gq', label: Lq[0], items: Lq.slice(1, 5), get: MA2Q.opt, set: MA2Q.setOpt }); }
     rows.push({ k: 'mu', label: T.mus, vol: true, get: g.mus, set: s.mus });
     rows.push({ k: 'fx', label: T.sfx, vol: true, get: g.sfx, set: s.sfx });
     if (g.openAll) rows.push({ k: 'oa', label: T.openAll, items: T.yesno, get: () => g.openAll() ? 0 : 1, set: i => s.openAll(i === 0) });
@@ -4053,6 +4055,144 @@ window.MA2Opts = (function () {
     o.button('o_done', W - 150, H - 42, 240, 64, T.done, () => o.done(), { size: 26 });
   }
   return { draw, L, VOL };
+})();
+
+// ============================================================================
+// Qualitat gràfica adaptativa comuna de Mira Arcade 2 (MA2Q, 14-12-2026).
+// Decisions de Marc: objectiu mínim 30 fps; opció «Qualitat gràfica: Automàtica ·
+// Alta · Mitjana · Baixa» a la finestra d'opcions comuna (Automàtica per defecte);
+// la qualitat torna a pujar sola amb prudència (10 s sobrat → +1 graó; un graó que
+// ja ha anat lent no es torna a provar en aquesta sessió).
+// Graons: 0 Alta · 1 Mitjana · 2 Baixa · 3 Mínima (només automàtica).
+//
+// MA2Q.init({id, max:3, apply:lv=>…})   el joc aplica el graó (resolució, ombres, efectes…)
+// MA2Q.frame(rawDt, actiu)              cada fotograma; actiu = s'està jugant (no menús ni càrregues)
+// MA2Q.lv · MA2Q.pr3d(dpr,alta) · MA2Q.pr2d(dpr) · MA2Q.shadow(n) · MA2Q.reset()
+// URL: ?perf=1 indicador · ?q=alta|mitjana|baixa|minima força el graó · ?qauto=0 sense canvis sols
+window.MA2Q = (function () {
+  const UA = navigator.userAgent || '', Q = new URLSearchParams(location.search);
+  const LBL = {
+    ca: ['Qualitat gràfica', 'Automàtica', 'Alta', 'Mitjana', 'Baixa', 'Mínima'],
+    es: ['Calidad gráfica', 'Automática', 'Alta', 'Media', 'Baja', 'Mínima'],
+    eu: ['Kalitate grafikoa', 'Automatikoa', 'Altua', 'Ertaina', 'Baxua', 'Minimoa'],
+    gl: ['Calidade gráfica', 'Automática', 'Alta', 'Media', 'Baixa', 'Mínima'],
+    en: ['Graphics quality', 'Automatic', 'High', 'Medium', 'Low', 'Minimum'],
+    fr: ['Qualité graphique', 'Automatique', 'Haute', 'Moyenne', 'Basse', 'Minimale']
+  };
+  const NAMES = ['alta', 'mitjana', 'baixa', 'minima'];
+  const LS = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
+  const M = { used: false, id: '', lv: 0, max: 3, apply: null, gpu: '', soft: false, dev: 'pc', start: 0, failed: {}, manual: 'auto', LBL, NAMES,
+    st: { fps: 0, p95: 0, slow: 0, n: 0 } };
+  // ---- detecció del dispositiu
+  function gpuName() {
+    try {
+      const c = document.createElement('canvas'), g = c.getContext('webgl') || c.getContext('experimental-webgl');
+      if (!g) return 'sense WebGL';
+      const d = g.getExtension('WEBGL_debug_renderer_info'), n = d ? g.getParameter(d.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER);
+      const lose = g.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+      return String(n || '');
+    } catch (e) { return ''; }
+  }
+  function detect() {
+    M.gpu = gpuName();
+    M.soft = /swiftshader|llvmpipe|softpipe|software|basic render|sense webgl/i.test(M.gpu);
+    // iPadOS s'identifica com un Mac: Mac amb pantalla tàctil = iPad
+    const ipad = /iPad/.test(UA) || (/Macintosh/.test(UA) && (navigator.maxTouchPoints || 0) > 1);
+    M.dev = ipad ? 'ipad' : /iPhone|iPod/.test(UA) ? 'iphone' : /Android/.test(UA) ? 'android' : /CrOS/.test(UA) ? 'chromebook' : 'pc';
+    const mem = navigator.deviceMemory || 0, cores = navigator.hardwareConcurrency || 0;
+    let s = 0;
+    if (M.soft) s = 2;
+    else if (M.dev !== 'pc' || (mem && mem <= 4) || (cores && cores <= 2)) s = 1;
+    return s;
+  }
+  // ---- graó manual (comú a tots els jocs) i record per joc del darrer graó estable
+  const KM = 'ma2_gfx', KR = id => 'ma2_q_' + id;
+  function readManual() { const v = Q.get('q') || LS.get(KM) || 'auto'; return NAMES.includes(v) ? v : 'auto'; }
+  function save() {
+    if (M.manual !== 'auto' || Q.get('q')) return;
+    LS.set(KR(M.id), JSON.stringify({ lv: M.lv, t: Date.now() }));
+  }
+  function set(lv, why) {
+    lv = Math.max(0, Math.min(M.max, lv));
+    if (lv === M.lv && why !== 'init') return;
+    M.lv = lv; win.reset(); win.skip = 1; up.t = 0;
+    if (M.apply) { try { M.apply(lv); } catch (e) { console.warn('MA2Q', e); } }
+    if (why !== 'init') save();
+    hud();
+  }
+  // ---- mesura: finestres de ≥2 s i ≥30 fotogrames
+  // lent = fotograma > 36 ms (33,3 ms + marge de sincronització: un equip limitat a 30 fps no compta com a lent)
+  const SLOW = 0.036;
+  const win = { a: [], t: 0, skip: 1, reset() { this.a.length = 0; this.t = 0; } };
+  const up = { t: 0 };
+  let grace = 0, lastAct = false;
+  function frame(raw, act) {
+    if (!M.used) return;
+    if (!act || !(raw > 0) || raw > 1) { if (!act) { win.reset(); lastAct = false; } hudTick(raw, false); return; }
+    if (!lastAct) { grace = 1.5; lastAct = true; }
+    if (grace > 0) { grace -= raw; hudTick(raw, true); return; }
+    win.a.push(raw); win.t += raw;
+    hudTick(raw, true);
+    if (win.t < 2 || win.a.length < 30) return;
+    const a = win.a.slice().sort((x, y) => x - y), n = a.length;
+    const slow = a.filter(x => x > SLOW).length / n, p95 = a[Math.floor(n * 0.95)], fps = n / win.t;
+    M.st = { fps, p95, slow, n };
+    win.reset();
+    if (win.skip > 0) { win.skip--; return; }
+    if (M.manual !== 'auto' || Q.get('q') || Q.get('qauto') === '0') return;
+    if (slow > 0.2 && M.lv < M.max) { M.failed[M.lv] = true; set(M.lv + 1, 'down'); return; }
+    // sobrat: cap fotograma lent i el 95 % per sota de 20 ms (equip a 60 fps amb marge)
+    if (slow < 0.02 && p95 < 0.02 && M.lv > 0 && !M.failed[M.lv - 1]) { up.t += n / fps; if (up.t >= 10) set(M.lv - 1, 'up'); }
+    else up.t = 0;
+  }
+  function init(o) {
+    M.used = true; M.id = o.id || 'joc'; M.max = o.max == null ? 3 : o.max; M.apply = o.apply || null;
+    M.start = detect(); M.manual = readManual();
+    let lv = M.start;
+    if (M.manual !== 'auto') lv = NAMES.indexOf(M.manual);
+    else { try { const r = JSON.parse(LS.get(KR(M.id)) || 'null'); if (r && Date.now() - r.t < 14 * 864e5) lv = r.lv; } catch (e) { } }
+    M.lv = -1; set(lv, 'init');
+    if (Q.get('perf') === '1') mkHud();
+    return M.lv;
+  }
+  // opció de la finestra comuna: 0 Automàtica · 1 Alta · 2 Mitjana · 3 Baixa
+  M.opt = () => M.manual === 'auto' ? 0 : Math.min(3, NAMES.indexOf(M.manual) + 1);
+  M.setOpt = i => {
+    M.manual = i === 0 ? 'auto' : NAMES[i - 1]; LS.set(KM, M.manual); M.failed = {};
+    if (M.manual === 'auto') set(M.start, 'man'); else set(i - 1, 'man');
+  };
+  M.label = lg => (LBL[lg] || LBL.ca);
+  // ---- ajudes per als jocs
+  // resolució del 3D: Alta = min(alta, dpr) · Mitjana = min(1, dpr) · Baixa 0,75 · Mínima 0,6
+  M.pr3d = (dpr, hi) => { dpr = dpr || 1; return [Math.min(hi || 1.5, dpr), Math.min(1, dpr), 0.75, 0.6][M.lv]; };
+  // resolució del canvas 2D principal: Alta = min(2, dpr) · Mitjana = min(1,5, dpr) · Baixa i Mínima = 1
+  M.pr2d = dpr => { dpr = dpr || 1; return [Math.min(2, dpr), Math.min(1.5, dpr), 1, 1][M.lv]; };
+  // mida del mapa d'ombres (0 = sense ombres)
+  M.shadow = n => [n, Math.max(512, n / 2), 0, 0][M.lv];
+  M.reset = () => { win.reset(); win.skip = 1; up.t = 0; };
+  M.init = init; M.frame = frame; M.set = set; M.detect = detect;
+  // ---- indicador ?perf=1 (no captura cap clic)
+  let H = null, hT = 0, hN = 0, hS = 0, hMax = 0;
+  function mkHud() {
+    if (H || !document.body) { if (!document.body) addEventListener('DOMContentLoaded', mkHud); return; }
+    H = document.createElement('div');
+    H.style.cssText = 'position:fixed;left:6px;top:6px;z-index:99999;pointer-events:none;font:12px/1.35 monospace;color:#fff;background:rgba(0,0,0,.62);padding:5px 8px;border-radius:6px;white-space:pre';
+    document.body.appendChild(H); hud();
+  }
+  function hudTick(raw, act) {
+    if (!H || !(raw > 0)) return;
+    hT += raw; hN++; if (raw > SLOW) hS++; hMax = Math.max(hMax, raw);
+    if (hT >= 0.5) { M.hfps = hN / hT; M.hslow = hS / hN; M.hmax = hMax; M.hact = act; hT = hN = hS = hMax = 0; hud(); }
+  }
+  function hud() {
+    if (!H) return;
+    const f = (x, d) => (x || 0).toFixed(d);
+    H.textContent = 'MA2Q ' + M.id + '  graó ' + NAMES[M.lv] + (M.manual !== 'auto' || Q.get('q') ? ' (manual)' : ' (auto)') +
+      '\nara: ' + f(M.hfps, 0) + ' fps · lents ' + f((M.hslow || 0) * 100, 0) + ' % · pitjor ' + f((M.hmax || 0) * 1000, 0) + ' ms' + (M.hact ? '' : ' · (menú)') +
+      '\nfinestra: ' + f(M.st.fps, 0) + ' fps · p95 ' + f(M.st.p95 * 1000, 0) + ' ms · lents ' + f(M.st.slow * 100, 0) + ' %' +
+      '\n' + M.dev + ' · dpr ' + (window.devicePixelRatio || 1) + ' · inici ' + NAMES[M.start] + ' · ' + (M.gpu || '?').slice(0, 60);
+  }
+  return M;
 })();
 </script>
 <script>window.MUSF={"menu": {"a": 0.5, "loop": 15.0465}, "z1": {"a": 0.5, "loop": 19.319}, "z2": {"a": 0.5, "loop": 16.2539}, "z3": {"a": 0.5, "loop": 17.8329}, "z4": {"a": 0.5, "loop": 14.4893}, "z5": {"a": 0.5, "loop": 17.0899}, "victoria": {}, "gairebe": {}, "final": {}};window.SFXF=["apagat.mp3", "cadena_1.mp3", "cadena_2.mp3", "cadena_3.mp3", "cadena_4.mp3", "calent.mp3", "carrega.mp3", "clic.mp3", "daurat.mp3", "derrota.mp3", "dron.mp3", "esclat_1.mp3", "esclat_10.mp3", "esclat_11.mp3", "esclat_12.mp3", "esclat_2.mp3", "esclat_3.mp3", "esclat_4.mp3", "esclat_5.mp3", "esclat_6.mp3", "esclat_7.mp3", "esclat_8.mp3", "esclat_9.mp3", "escut.mp3", "estrella.mp3", "gegant.mp3", "lent.mp3", "llanca_1.mp3", "llanca_10.mp3", "llanca_2.mp3", "llanca_3.mp3", "llanca_4.mp3", "llanca_5.mp3", "llanca_6.mp3", "llanca_7.mp3", "llanca_8.mp3", "llanca_9.mp3", "premi.mp3", "tic.mp3", "toc.mp3", "victoria.mp3"];window.IMETA={"llu":[0,360.0,1280,240.0],"edi":[0,360.0,1280,240.0],"ter":[0,550.0,1280,170.0],"cup_0":[260,128,0.5,1.0],"cup_1":[260,134,0.499,1.0],"cup_2":[260,127,0.5,0.996],"cup_3":[260,127,0.499,0.996],"cup_w":512,"met_n0":[150,141,0.5,0.5],"met_n1":[142,150,0.5,0.5],"met_b":[150,148,0.5,0.5],"met_f":[150,129,0.5,0.5],"met_s":[141,150,0.5,0.5],"met_g":[150,144,0.5,0.5],"met_gx":[150,144,0.5,0.5],"met_z":[150,149,0.5,0.5],"met_p0":[146,142,0.5,0.5],"met_p1":[146,75,0.5,0.5],"met_p2":[146,141,0.5,0.5],"geg_0":[396,400,0.5,0.5],"geg_1":[400,400,0.5,0.5],"geg_2":[398,400,0.5,0.5],"geg_3":[398,400,0.5,0.5],"geg_4":[400,400,0.5,0.5],"geg_hot":[[[-0.2205,-0.1262,0.0689],[0.0101,0.1247,0.082],[0.2234,-0.128,0.0732]],[[-0.2163,-0.1256,0.07],[-0.008,0.1354,0.0808],[0.2143,-0.1286,0.0703]],[[-0.225,-0.1212,0.0766],[-0.0104,0.1207,0.0939],[0.2174,-0.1399,0.0832]],[[-0.2129,-0.1273,0.067],[0.0043,0.1316,0.0767],[0.2148,-0.1296,0.0674]],[[-0.2268,-0.1397,0.0844],[-0.015,0.1241,0.0944],[0.2255,-0.1419,0.0848]]],"hot_0":[87,88,0.5,0.5],"hot_1":[87,88,0.5,0.5],"hot_2":[87,88,0.5,0.5],"dro_0":[84,75,0.5,0.5],"dro_1":[84,72,0.5,0.5],"dro_2":[84,76,0.5,0.5],"dro_3":[84,75,0.5,0.5],"dro_4":[84,72,0.5,0.5],"dro_5":[84,77,0.5,0.5],"or_0":[150,147,0.5,0.5],"or_1":[150,146,0.5,0.5],"ruleta":[425,460,0.5,0.5],"agulla":[190,162,0.5,0.5],"premi_0":[228,230,0.5,0.5],"premi_1":[228,230,0.5,0.5],"premi_2":[229,230,0.5,0.5],"rampa":[300,88,0.5,1.0],"coet_0":[100,150,0.5,0.5],"coet_1":[98,150,0.5,0.5],"coet_2":[94,150,0.5,0.5],"nuv_0":[360,214,0.5,0.5],"nuv_1":[360,210,0.5,0.5],"nuv_2":[360,213,0.5,0.5],"nuv_3":[360,209,0.5,0.5],"nuv_4":[360,204,0.5,0.5],"nuv_5":[360,215,0.5,0.5],"placa_a":[998,190,0.5,0.5],"placa_b":[758,189,0.5,0.5],"placa_q":[190,190,0.5,0.5],"pausa":[86,118,0.5,0.5],"star_0":[96,96,0.5,0.5],"star_1":[96,96,0.5,0.5],"star_2":[95,96,0.5,0.5],"cataleg":[6,3,250]};</script>
@@ -4141,6 +4281,9 @@ E3D.shot=()=>H.shot?H.shot.k:null;E3D.shotT=()=>H.shot?H.shot.t:0;
 // posició d'un os al llenç (píxels lògics, origen a dalt a l'esquerra del llenç)
 E3D.bone=name=>{const b=H.B[name];if(!b)return null;b.getWorldPosition(V);V.project(cam);return {x:(V.x+1)/2*CW,y:(1-V.y)/2*CH};};
 E3D.lowq=on=>{PR=on?1:Math.min(2,Math.max(1,(window.devicePixelRatio||1)*1.25));r.setPixelRatio(PR);r.setSize(CW,CH,false);};
+// qualitat gràfica comuna (MA2Q): resolució del 3D (llenç petit: graons més alts) segons el graó
+E3D.q=lv=>{if(!window.MA2Q)return;const d=window.devicePixelRatio||1;PR=[Math.min(2,Math.max(1,d*1.25)),Math.max(1,Math.min(1.5,d)),1,0.75][lv];r.setPixelRatio(PR);r.setSize(CW,CH,false);};
+
 })();
 
 </script>
@@ -4153,8 +4296,10 @@ const W=1280,H=720,TAU=Math.PI*2;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
 let scale=1,offX=0,offY=0,dpr=1;
-function fit(){dpr=Math.min(2,window.devicePixelRatio||1);const w=cv.clientWidth,h=cv.clientHeight;cv.width=w*dpr;cv.height=h*dpr;scale=Math.min(w/W,h/H);offX=(w-W*scale)/2;offY=(h-H*scale)/2;}
+function fit(){dpr=window.MA2Q?MA2Q.pr2d(window.devicePixelRatio||1):Math.min(2,window.devicePixelRatio||1);const w=cv.clientWidth,h=cv.clientHeight;cv.width=w*dpr;cv.height=h*dpr;scale=Math.min(w/W,h/H);offX=(w-W*scale)/2;offY=(h-H*scale)/2;}
 addEventListener('resize',fit);fit();
+// qualitat gràfica adaptativa comuna (closca/tut.js): el graó canvia la resolució del 2D i del 3D
+if(window.MA2Q)MA2Q.init({id:'estels',apply:lv=>{if(window.E3D&&E3D.q)E3D.q(lv);fit();try{FW.setQ(lv)}catch(e){}}});
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,u)=>a+(b-a)*u;
@@ -4398,7 +4543,7 @@ const FW=(()=>{
  const PALS=['ver or arg','verd vio or','bla arg ros','ros tur or','tar verd arg','vio gro tur','tur or ros','gro ros bla','bla tar arg','ver arg gro','verd gro ros','ros vio arg','tar bla or','tur vio gro'].map(s=>s.split(' '));
  const WINDZ=[8,-10,12,30,-14];
  const FQ=Q.get('fq'),DBG=+Q.get('fwx')||0;
- let bursts=[],sparks={},nsp=0,deb=[],pq=[],puffs=[],night=1,wind=0,q=0,ql=FQ==='low'?3:0,idle=9,smk=9,tB=0,fr=0,fall=0,canDiff=false,idleMs=16.7,actN=0,actSlow=0,hold=0;
+ let bursts=[],sparks={},nsp=0,deb=[],pq=[],puffs=[],night=1,wind=0,q=0,ql=FQ==='low'?3:(window.MA2Q&&MA2Q.used?MA2Q.lv:0),idle=9,smk=9,tB=0,fr=0,fall=0,canDiff=false,idleMs=16.7,actN=0,actSlow=0,hold=0;
  let LA=null,LB=null,BL=null,SA=null,SB=null;
  const DOT={};
  function dot(col){if(DOT[col])return DOT[col];const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d'),g=x.createRadialGradient(16,16,0,16,16,16),n=parseInt(col.slice(1),16),rgb=(n>>16)+','+((n>>8)&255)+','+(n&255);
@@ -4606,7 +4751,9 @@ const FW=(()=>{
   for(let i=0;i<3;i++){const u=Math.random();spark(lerp(x0,x1,u),lerp(y0,y1,u),rnd(-26,26),rnd(-10,30),rnd(0.3,0.7),FC.or[0]);}
   if(night<0.6)pq.push([(x0+x1)/2,(y0+y1)/2,22,'#e9e2d6','#d9cfc4']);idle=0;}
  function reset(z,n){bursts=[];sparks={};nsp=0;deb=[];pq.length=0;puffs=[];night=n;wind=WINDZ[z]||0;idle=9;smk=9;RB.length=0;PR[0]=PR[1]=SR[0]=SR[1]=1e9;PR[2]=PR[3]=SR[2]=SR[3]=-1e9;if(LA){clearA();black(LB);}if(SA)SA.x.clearRect(0,0,SA.w,SA.h);}
- return{burst,update,drawLight,drawSmoke,tail,reset,count,types:()=>Object.keys(T),get low(){return ql},get q(){return q},get n(){return bursts.length}};
+ // graó comú (MA2Q): fixa el nivell dels focs (pot tornar a pujar)
+ function setQ(l){if(FQ)return;ql=Math.max(0,Math.min(3,l));hold=45;actN=actSlow=0;layers();RB.length=0;}
+ return{setQ,burst,update,drawLight,drawSmoke,tail,reset,count,types:()=>Object.keys(T),get low(){return ql},get q(){return q},get n(){return bursts.length}};
 })();
 
 // ---------- Ciutat: 5 zones, cada una a una hora del dia
@@ -5029,7 +5176,7 @@ function tutStart(next){if(!TUT)return;audio();TUTM=true;TUTNEXT=next;gz.seen=fa
 // ---------- Bucle
 let last=performance.now(),slowF=0,slowT=0,lowq=false,RDT=0;
 function frame(t){const real=(t-last)/1000;RDT=real;let dt=Math.min(window.__DT||0.05,real)*FAST;last=t;
- if(screen==='play'&&G&&!G.lw&&!lowq&&window.E3D&&E3D.ok){slowT+=real;slowF+=real>0.045?1:0;if(slowT>4){if(slowF/Math.max(1,slowT*30)>0.5){lowq=true;E3D.lowq(true);}slowT=0;slowF=0;}}
+ if(window.MA2Q)MA2Q.frame(real,screen==='play'&&G&&!G.lw);
  const steps=Math.max(1,Math.ceil(dt/0.02)),h=dt/steps;
  try{for(let i=0;i<steps;i++){now+=h;
    if(AU())botUpdate(h);else{const k=1-Math.exp(-h*([22,10,4.5][S.smooth]||10));gz.x+=(gz.rx-gz.x)*k;gz.y+=(gz.ry-gz.y)*k;}

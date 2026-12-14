@@ -4014,6 +4014,8 @@ window.MA2Opts = (function () {
     if (g.cursor) rows.push({ k: 'cu', label: T.cursor, items: T.cursors, get: g.cursor, set: s.cursor });
     if (g.timed) rows.push({ k: 'tm', label: T.mode, items: T.modes, get: () => g.timed() ? 0 : 1, set: i => s.timed(i === 0) });
     (o.extra || []).forEach((e, j) => rows.push(Object.assign({ k: 'x' + j }, e)));
+    // qualitat gràfica (MA2Q): comuna a tots els jocs que la fan servir, just abans dels volums
+    if (window.MA2Q && MA2Q.used && o.gfx !== false) { const Lq = MA2Q.label(o.lang && o.lang()); rows.push({ k: 'gq', label: Lq[0], items: Lq.slice(1, 5), get: MA2Q.opt, set: MA2Q.setOpt }); }
     rows.push({ k: 'mu', label: T.mus, vol: true, get: g.mus, set: s.mus });
     rows.push({ k: 'fx', label: T.sfx, vol: true, get: g.sfx, set: s.sfx });
     if (g.openAll) rows.push({ k: 'oa', label: T.openAll, items: T.yesno, get: () => g.openAll() ? 0 : 1, set: i => s.openAll(i === 0) });
@@ -4054,6 +4056,144 @@ window.MA2Opts = (function () {
   }
   return { draw, L, VOL };
 })();
+
+// ============================================================================
+// Qualitat gràfica adaptativa comuna de Mira Arcade 2 (MA2Q, 14-12-2026).
+// Decisions de Marc: objectiu mínim 30 fps; opció «Qualitat gràfica: Automàtica ·
+// Alta · Mitjana · Baixa» a la finestra d'opcions comuna (Automàtica per defecte);
+// la qualitat torna a pujar sola amb prudència (10 s sobrat → +1 graó; un graó que
+// ja ha anat lent no es torna a provar en aquesta sessió).
+// Graons: 0 Alta · 1 Mitjana · 2 Baixa · 3 Mínima (només automàtica).
+//
+// MA2Q.init({id, max:3, apply:lv=>…})   el joc aplica el graó (resolució, ombres, efectes…)
+// MA2Q.frame(rawDt, actiu)              cada fotograma; actiu = s'està jugant (no menús ni càrregues)
+// MA2Q.lv · MA2Q.pr3d(dpr,alta) · MA2Q.pr2d(dpr) · MA2Q.shadow(n) · MA2Q.reset()
+// URL: ?perf=1 indicador · ?q=alta|mitjana|baixa|minima força el graó · ?qauto=0 sense canvis sols
+window.MA2Q = (function () {
+  const UA = navigator.userAgent || '', Q = new URLSearchParams(location.search);
+  const LBL = {
+    ca: ['Qualitat gràfica', 'Automàtica', 'Alta', 'Mitjana', 'Baixa', 'Mínima'],
+    es: ['Calidad gráfica', 'Automática', 'Alta', 'Media', 'Baja', 'Mínima'],
+    eu: ['Kalitate grafikoa', 'Automatikoa', 'Altua', 'Ertaina', 'Baxua', 'Minimoa'],
+    gl: ['Calidade gráfica', 'Automática', 'Alta', 'Media', 'Baixa', 'Mínima'],
+    en: ['Graphics quality', 'Automatic', 'High', 'Medium', 'Low', 'Minimum'],
+    fr: ['Qualité graphique', 'Automatique', 'Haute', 'Moyenne', 'Basse', 'Minimale']
+  };
+  const NAMES = ['alta', 'mitjana', 'baixa', 'minima'];
+  const LS = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
+  const M = { used: false, id: '', lv: 0, max: 3, apply: null, gpu: '', soft: false, dev: 'pc', start: 0, failed: {}, manual: 'auto', LBL, NAMES,
+    st: { fps: 0, p95: 0, slow: 0, n: 0 } };
+  // ---- detecció del dispositiu
+  function gpuName() {
+    try {
+      const c = document.createElement('canvas'), g = c.getContext('webgl') || c.getContext('experimental-webgl');
+      if (!g) return 'sense WebGL';
+      const d = g.getExtension('WEBGL_debug_renderer_info'), n = d ? g.getParameter(d.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER);
+      const lose = g.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+      return String(n || '');
+    } catch (e) { return ''; }
+  }
+  function detect() {
+    M.gpu = gpuName();
+    M.soft = /swiftshader|llvmpipe|softpipe|software|basic render|sense webgl/i.test(M.gpu);
+    // iPadOS s'identifica com un Mac: Mac amb pantalla tàctil = iPad
+    const ipad = /iPad/.test(UA) || (/Macintosh/.test(UA) && (navigator.maxTouchPoints || 0) > 1);
+    M.dev = ipad ? 'ipad' : /iPhone|iPod/.test(UA) ? 'iphone' : /Android/.test(UA) ? 'android' : /CrOS/.test(UA) ? 'chromebook' : 'pc';
+    const mem = navigator.deviceMemory || 0, cores = navigator.hardwareConcurrency || 0;
+    let s = 0;
+    if (M.soft) s = 2;
+    else if (M.dev !== 'pc' || (mem && mem <= 4) || (cores && cores <= 2)) s = 1;
+    return s;
+  }
+  // ---- graó manual (comú a tots els jocs) i record per joc del darrer graó estable
+  const KM = 'ma2_gfx', KR = id => 'ma2_q_' + id;
+  function readManual() { const v = Q.get('q') || LS.get(KM) || 'auto'; return NAMES.includes(v) ? v : 'auto'; }
+  function save() {
+    if (M.manual !== 'auto' || Q.get('q')) return;
+    LS.set(KR(M.id), JSON.stringify({ lv: M.lv, t: Date.now() }));
+  }
+  function set(lv, why) {
+    lv = Math.max(0, Math.min(M.max, lv));
+    if (lv === M.lv && why !== 'init') return;
+    M.lv = lv; win.reset(); win.skip = 1; up.t = 0;
+    if (M.apply) { try { M.apply(lv); } catch (e) { console.warn('MA2Q', e); } }
+    if (why !== 'init') save();
+    hud();
+  }
+  // ---- mesura: finestres de ≥2 s i ≥30 fotogrames
+  // lent = fotograma > 36 ms (33,3 ms + marge de sincronització: un equip limitat a 30 fps no compta com a lent)
+  const SLOW = 0.036;
+  const win = { a: [], t: 0, skip: 1, reset() { this.a.length = 0; this.t = 0; } };
+  const up = { t: 0 };
+  let grace = 0, lastAct = false;
+  function frame(raw, act) {
+    if (!M.used) return;
+    if (!act || !(raw > 0) || raw > 1) { if (!act) { win.reset(); lastAct = false; } hudTick(raw, false); return; }
+    if (!lastAct) { grace = 1.5; lastAct = true; }
+    if (grace > 0) { grace -= raw; hudTick(raw, true); return; }
+    win.a.push(raw); win.t += raw;
+    hudTick(raw, true);
+    if (win.t < 2 || win.a.length < 30) return;
+    const a = win.a.slice().sort((x, y) => x - y), n = a.length;
+    const slow = a.filter(x => x > SLOW).length / n, p95 = a[Math.floor(n * 0.95)], fps = n / win.t;
+    M.st = { fps, p95, slow, n };
+    win.reset();
+    if (win.skip > 0) { win.skip--; return; }
+    if (M.manual !== 'auto' || Q.get('q') || Q.get('qauto') === '0') return;
+    if (slow > 0.2 && M.lv < M.max) { M.failed[M.lv] = true; set(M.lv + 1, 'down'); return; }
+    // sobrat: cap fotograma lent i el 95 % per sota de 20 ms (equip a 60 fps amb marge)
+    if (slow < 0.02 && p95 < 0.02 && M.lv > 0 && !M.failed[M.lv - 1]) { up.t += n / fps; if (up.t >= 10) set(M.lv - 1, 'up'); }
+    else up.t = 0;
+  }
+  function init(o) {
+    M.used = true; M.id = o.id || 'joc'; M.max = o.max == null ? 3 : o.max; M.apply = o.apply || null;
+    M.start = detect(); M.manual = readManual();
+    let lv = M.start;
+    if (M.manual !== 'auto') lv = NAMES.indexOf(M.manual);
+    else { try { const r = JSON.parse(LS.get(KR(M.id)) || 'null'); if (r && Date.now() - r.t < 14 * 864e5) lv = r.lv; } catch (e) { } }
+    M.lv = -1; set(lv, 'init');
+    if (Q.get('perf') === '1') mkHud();
+    return M.lv;
+  }
+  // opció de la finestra comuna: 0 Automàtica · 1 Alta · 2 Mitjana · 3 Baixa
+  M.opt = () => M.manual === 'auto' ? 0 : Math.min(3, NAMES.indexOf(M.manual) + 1);
+  M.setOpt = i => {
+    M.manual = i === 0 ? 'auto' : NAMES[i - 1]; LS.set(KM, M.manual); M.failed = {};
+    if (M.manual === 'auto') set(M.start, 'man'); else set(i - 1, 'man');
+  };
+  M.label = lg => (LBL[lg] || LBL.ca);
+  // ---- ajudes per als jocs
+  // resolució del 3D: Alta = min(alta, dpr) · Mitjana = min(1, dpr) · Baixa 0,75 · Mínima 0,6
+  M.pr3d = (dpr, hi) => { dpr = dpr || 1; return [Math.min(hi || 1.5, dpr), Math.min(1, dpr), 0.75, 0.6][M.lv]; };
+  // resolució del canvas 2D principal: Alta = min(2, dpr) · Mitjana = min(1,5, dpr) · Baixa i Mínima = 1
+  M.pr2d = dpr => { dpr = dpr || 1; return [Math.min(2, dpr), Math.min(1.5, dpr), 1, 1][M.lv]; };
+  // mida del mapa d'ombres (0 = sense ombres)
+  M.shadow = n => [n, Math.max(512, n / 2), 0, 0][M.lv];
+  M.reset = () => { win.reset(); win.skip = 1; up.t = 0; };
+  M.init = init; M.frame = frame; M.set = set; M.detect = detect;
+  // ---- indicador ?perf=1 (no captura cap clic)
+  let H = null, hT = 0, hN = 0, hS = 0, hMax = 0;
+  function mkHud() {
+    if (H || !document.body) { if (!document.body) addEventListener('DOMContentLoaded', mkHud); return; }
+    H = document.createElement('div');
+    H.style.cssText = 'position:fixed;left:6px;top:6px;z-index:99999;pointer-events:none;font:12px/1.35 monospace;color:#fff;background:rgba(0,0,0,.62);padding:5px 8px;border-radius:6px;white-space:pre';
+    document.body.appendChild(H); hud();
+  }
+  function hudTick(raw, act) {
+    if (!H || !(raw > 0)) return;
+    hT += raw; hN++; if (raw > SLOW) hS++; hMax = Math.max(hMax, raw);
+    if (hT >= 0.5) { M.hfps = hN / hT; M.hslow = hS / hN; M.hmax = hMax; M.hact = act; hT = hN = hS = hMax = 0; hud(); }
+  }
+  function hud() {
+    if (!H) return;
+    const f = (x, d) => (x || 0).toFixed(d);
+    H.textContent = 'MA2Q ' + M.id + '  graó ' + NAMES[M.lv] + (M.manual !== 'auto' || Q.get('q') ? ' (manual)' : ' (auto)') +
+      '\nara: ' + f(M.hfps, 0) + ' fps · lents ' + f((M.hslow || 0) * 100, 0) + ' % · pitjor ' + f((M.hmax || 0) * 1000, 0) + ' ms' + (M.hact ? '' : ' · (menú)') +
+      '\nfinestra: ' + f(M.st.fps, 0) + ' fps · p95 ' + f(M.st.p95 * 1000, 0) + ' ms · lents ' + f(M.st.slow * 100, 0) + ' %' +
+      '\n' + M.dev + ' · dpr ' + (window.devicePixelRatio || 1) + ' · inici ' + NAMES[M.start] + ' · ' + (M.gpu || '?').slice(0, 60);
+  }
+  return M;
+})();
 </script>
 <script>window.MUSF={"menu": {"a": 0.5, "loop": 59.4431}, "tram1": {"a": 0.5, "loop": 57.214}, "tram2": {"a": 0.5, "loop": 60.3719}, "nit": {"a": 0.5, "loop": 56.5638}, "fanfara": {}, "despertar": {}, "final": {}};window.IMGF=["capsula.png", "davant_1.png", "davant_2.png", "davant_3.png", "davant_4.png", "davant_5.png", "davant_6.png", "final_davant.png", "final_fons.jpg", "mapa.jpg", "planols.jpg", "plate_1.jpg", "plate_2.jpg", "plate_3.jpg", "plate_4.jpg", "plate_5.jpg", "plate_6.jpg", "portada.jpg", "premis.webp", "quadern.webp", "rail.png", "tram_1a.jpg", "tram_1b.jpg", "tram_1c.jpg", "tram_2a.jpg", "tram_2b.jpg", "tram_2c.jpg", "tram_3a.jpg", "tram_3b.jpg", "tram_3c.jpg", "tram_4a.jpg", "tram_4b.jpg", "tram_4c.jpg", "tram_5a.jpg", "tram_5b.jpg", "tram_5c.jpg", "tram_6a.jpg", "tram_6b.jpg", "tram_6c.jpg", "tram_nit.jpg", "zenital.jpg"];</script>
 <script>
@@ -4072,6 +4212,8 @@ const cam=new THREE.PerspectiveCamera(35,W/H,0.002,20);
 const sun=new THREE.DirectionalLight(0xffc787,3.0);const sd=new THREE.Vector3(-0.55,0.42,-0.75).normalize();
 sun.position.copy(sd).multiplyScalar(3).add(new THREE.Vector3(0,0,-0.5));sun.target.position.set(0,0,-0.5);scene.add(sun,sun.target);
 sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-1,right:1,top:1,bottom:-1,near:0.5,far:6});sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.004;
+// qualitat gràfica comuna (MA2Q): resolució del 3D i les ombres segons el graó
+T3D.q=lv=>{if(!window.MA2Q)return;r.setPixelRatio(MA2Q.pr3d(window.devicePixelRatio||1,1.5));r.setSize(W,H,false);const n=MA2Q.shadow(2048),on=n>0;if(on&&sun.shadow.mapSize.x!==n){sun.shadow.mapSize.set(n,n*2048/2048);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}if(r.shadowMap.enabled!==on){r.shadowMap.enabled=on;scene.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>{m.needsUpdate=true})});}};
 scene.add(new THREE.HemisphereLight(0xbfd8ff,0x8a6a48,0.7));
 const draco=new DRACOLoader();draco.setDecoderPath('./draco/');draco.setDecoderConfig({type:'js'});
 const ld=new GLTFLoader();ld.setDRACOLoader(draco);
@@ -4260,8 +4402,10 @@ const W=1280,H=720,TAU=Math.PI*2,SW=1280,BASEV=150;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const Q=new URLSearchParams(location.search);const AUTO=Q.get('auto')==='1';const FAST=+Q.get('fast')||1;const ERR=+Q.get('err')||0;
 let scale=1,offX=0,offY=0,dpr=1;
-function fit(){dpr=Math.min(2,window.devicePixelRatio||1);const w=cv.clientWidth,h=cv.clientHeight;cv.width=w*dpr;cv.height=h*dpr;scale=Math.min(w/W,h/H);offX=(w-W*scale)/2;offY=(h-H*scale)/2;}
+function fit(){dpr=window.MA2Q?MA2Q.pr2d(window.devicePixelRatio||1):Math.min(2,window.devicePixelRatio||1);const w=cv.clientWidth,h=cv.clientHeight;cv.width=w*dpr;cv.height=h*dpr;scale=Math.min(w/W,h/H);offX=(w-W*scale)/2;offY=(h-H*scale)/2;}
 addEventListener('resize',fit);fit();
+// qualitat gràfica adaptativa comuna (closca/tut.js): el graó canvia la resolució del 2D i del 3D
+if(window.MA2Q)MA2Q.init({id:'tita',apply:lv=>{if(window.T3D&&T3D.q)T3D.q(lv);fit();}});
 const rnd=(a,b)=>a+Math.random()*(b-a);
 function seeded(s){return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
 const sstep=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
@@ -4960,7 +5104,7 @@ function autoPlay(dt){let tx=W/2,ty=H/2;
 
 // ---------- Bucle
 let last=performance.now();
-function frame(t){let dt=Math.min(window.__DT||0.05,(t-last)/1000)*FAST;last=t;now+=dt;
+function frame(t){const raw=(t-last)/1000;let dt=Math.min(window.__DT||0.05,raw)*FAST;last=t;now+=dt;if(window.MA2Q)MA2Q.frame(raw,screen==='play');
  if(AU())autoPlay(dt);else{const k=1-Math.exp(-dt*([22,10,4.5][S.smooth]||10));gz.x+=(gz.rx-gz.x)*k;gz.y+=(gz.ry-gz.y)*k;}
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#2b1710';ctx.fillRect(0,0,cv.width,cv.height);ctx.translate(offX,offY);ctx.scale(scale,scale);ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
  Dw.begin();

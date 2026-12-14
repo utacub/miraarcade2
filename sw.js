@@ -1,11 +1,11 @@
-// Mira Arcade 2 · service worker (closca 0.20.0) · © UTAC · GPL-3.0-or-later
+// Mira Arcade 2 · service worker (closca 0.21.0) · © UTAC · GPL-3.0-or-later
 // - Closca (portada, menú, icones, portades): es desa en instal·lar-se; index.html i offline.json van primer a la xarxa.
 // - Cada joc té la seva memòria «ma2-g-<joc>», que omple la closca quan l'usuari el descarrega (finestra «Instal·lar»).
 //   Si el joc és al dia (empremta igual que a offline.json), es serveix des de la memòria; si no, de la xarxa
 //   i, sense connexió, des de la memòria igualment.
 // - Els vídeos i sons es demanen a trossos (Range): es responen amb 206 des de la memòria (Safari ho necessita).
 // - Els recursos externs d'alguns jocs (Google Fonts, three.js de jsDelivr) es desen a «ma2-ext».
-const V = '0.20.0', SHELL = 'ma2-shell', EXT = 'ma2-ext', EXTH = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net'], GP = 'ma2-g-', META = '__ma2meta__';
+const V = '0.21.0', SHELL = 'ma2-shell', EXT = 'ma2-ext', EXTH = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net'], GP = 'ma2-g-', META = '__ma2meta__';
 const SCOPE = new URL(self.registration.scope), BASE = SCOPE.pathname;
 const key = u => { u = new URL(u, SCOPE); let p = u.pathname; if (p.endsWith('/')) p += 'index.html'; return u.origin + p };
 let CUR = null; // {joc: empremta} de l'offline.json actual
