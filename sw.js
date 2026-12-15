@@ -1,4 +1,5 @@
 // Mira Arcade 2 · service worker (closca 0.21.0) · © UTAC · GPL-3.0-or-later
+// El manifest té un id absolut i propi (/miraarcade2/): amb "./" totes les apps de utacub.github.io compartien l'id https://utacub.github.io/ i el sistema les confonia.
 // - Closca (portada, menú, icones, portades): es desa en instal·lar-se; index.html i offline.json van primer a la xarxa.
 // - Cada joc té la seva memòria «ma2-g-<joc>», que omple la closca quan l'usuari el descarrega (finestra «Instal·lar»).
 //   Si el joc és al dia (empremta igual que a offline.json), es serveix des de la memòria; si no, de la xarxa
